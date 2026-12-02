@@ -2,14 +2,14 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## ⚡ Estado actual del proyecto (última actualización 2026-10-15)
+## ⚡ Estado actual del proyecto (última actualización 2026-12-02)
 
 **Antes de pensar que algo está sin empezar, lee este resumen.** La `Hoja de ruta publica.md` tiene checkboxes en dos secciones (descripción de cada fase + tracking final) que pueden estar desincronizados — siempre cruzar con la sección "Notas / insights acumulados" al final de la roadmap para confirmar lo realmente hecho.
 
 | Fase | Estado | Comentario |
 |---|---|---|
 | **Fase 1** — Extracción de framework | ✅ **COMPLETADA** (2026-05-17) | `archivos_codigo/framework/` + `assets/cobalt/` + `tests/` operativos. Cron VM apunta al nuevo entry point. |
-| **Fase 1.5** — Saneamiento de fuentes + precisión del scoring | 🔵 **EN CURSO** | Pipeline completo (26 RSS + scraping + ACLED + NewsAPI + GNews). May–oct: 4 fixes contra falsos positivos. Falta medir ruido residual y decidir `requires_context`. |
+| **Fase 1.5** — Saneamiento de fuentes + precisión del scoring | 🔵 **EN CURSO** | Pipeline completo (26 RSS + scraping + ACLED + NewsAPI + GNews). May–oct: 4 fixes contra falsos positivos. Audit 2026-12-02: FP 90% → 60%, y **falso negativo grave** (el veto de exportación de la RDC nunca alertó). |
 | **Fase 2** — Cobre | ⏳ NO EMPEZADA | Bloqueada hasta cerrar Fase 1.5 |
 | **Fase 3** — Analista LLM | ⏳ NO EMPEZADA | Bloqueada hasta cerrar Fase 1.5 + 2 |
 | **Fase 4** — Paper trading Alpaca | ⏳ NO EMPEZADA | |
@@ -18,20 +18,32 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Gemini en producción**: ❌ desactivado a propósito. Activarlo ahora taparía con un filtro LLM ruido que debe arreglarse en el scoring.
 
-**Problema central abierto: falsos positivos.** El audit del 2026-10-15 (6 alertas jul–sep + hits de 8–15 oct) dio **~90% de FP**; ninguna alerta NARANJA estaba justificada por señal real. Causas ya corregidas:
+**Dos problemas abiertos: falsos positivos (ruido) y un falso negativo estructural (ver abajo).** El audit del 2026-10-15 (6 alertas jul–sep + hits de 8–15 oct) dio **~90% de FP**; ninguna alerta NARANJA estaba justificada por señal real. Causas ya corregidas:
 - Substring en keywords: "port strike" dentro de "transport strike" (`854ceb2`)
 - Substring en geo/ancla: "beni" dentro de "benin" → GEO-01 falso (`8a4131e`)
 - Términos geo que colisionan como palabra entera: `beni`, `cfm` (`c663283`)
 - Boilerplate en `full_text`: africanews metía "DRC Ebola outbreak" (lista de vídeos relacionados) en todas sus páginas → GEO-01 falso en casi todo. Ahora solo se extraen `<p>` (`29500d9`)
 
-Causas **sin corregir**: keywords genéricos con `requires_context=False` (`coup d'etat`, `armed conflict`, `flash flood`…) disparan en artículos reales pero no cobalto; un artículo con 2 keywords cuenta como 2 señales; "fuentes independientes" se cuenta por categoría y no por evento.
+**Audit del 2026-12-02** (24 runs, 25 nov → 2 dic, VM en `1ab4bbe`, 15 hits): **9 FP (60%)**, 5 señales reales, 1 dudosa. El fix de boilerplate funcionó (era ~90%), pero sigue lejos del 30%.
+- Señal real: las 5 son el **mismo evento** — la RDC suspende/reimpone el veto a la exportación de cobalto (naturalnews, biztoc, northern_miner, slashdot; `export ban`, REG-EXPORT-BAN, GEO-01, score 14.5–17.6).
+- Dudosa: matanzas del ADF en el este de la RDC (`armed conflict`, 15.1).
+- FP por keyword: `armed conflict` 4 (Liberia/ONU, zimbabuense en el ejército ruso, seguridad marítima Mozambique, Sudán del Sur); `kasumbalesa` 3 (LOG-ROAD 8.1, noticias de un interconector eléctrico Zambia-RDC: es un topónimo usado como keyword de evento); `coup d'etat`/`military takeover` sin geo 2 (3.2–3.4, inofensivos).
+- Salud de fuentes: NewsAPI y GNews OK. Muertas: `tpa_tanzania` y `cfm_mozambique` (scraping, ~170 fallos seguidos), `miningmx` (XML corrupto, 49 fallos).
 
-**Lo que toca AHORA**:
-1. Asegurar que la VM tiene el último código (`cd ~/cobalt-alert && git pull`).
-2. Dejar correr el cron 2-3 días y sacar los hits (comando abajo). Clasificar cada hit como señal/FP igual que en el audit del 2026-10-15.
-3. Con esos datos, decidir `requires_context=True` en keywords genéricos. **Comprobar antes con artículos reales** que no mata señales legítimas (ej. Kabila liderando una alianza armada en RDC).
-4. Una señal por artículo en `aggregate_scores` y "fuentes independientes" por evento.
-5. Solo con tasa de FP < 30% sostenida: activar Gemini y cerrar Fase 1.5. Luego Fase 2 (cobre).
+**🔴 Falso negativo estructural.** El veto de la RDC (precio del cobalto +33%) se detectó 5 veces y **nunca alertó** (máx. SSC 19.69, SMC 22.59). Causa, verificada en `framework/aggregator.py`:
+- `aggregate_scores` agrupa por (categoría, geo) y toma el **mejor hit** del cluster; un evento único nunca vale más que su mejor hit.
+- Techo de un `export ban` en GEO-01: 5.0 × 1.80 × 2.3 × 1.0 = **20.7** → SSC 20.7, SMC 24.8 (override REG ×1.2). Con el bonus ×1.30 (≥3 fuentes con cred ≥0.80 en el cluster): SSC 26.9, SMC 32.3. **Un evento solo no puede alcanzar nunca SSC≥31 ni SMC≥41**; solo la regla combinada, y solo con el bonus.
+- El bonus casi nunca se da: cada run solo puntúa artículos nuevos (dedup), así que las 3 fuentes tendrían que coincidir en el mismo run. Además naturalnews/biztoc/slashdot no están en `SOURCE_CREDIBILITY` → 0.70 en el score y 0 para el bonus.
+- Conclusión: hoy el sistema alerta cuando coinciden muchas categorías (que es el ruido) y no cuando hay un único evento crítico.
+- Sin explicar: no hay hits de Reuters/Bloomberg sobre el veto, aunque la query 1 de NewsAPI debería traerlos.
+
+Causas de FP **sin corregir**: keywords genéricos con `requires_context=False` (`armed conflict`, `coup d'etat`, `flash flood`…) disparan en artículos reales pero no cobalto; topónimos usados como keyword de evento (`kasumbalesa`); un artículo con 2 keywords cuenta como 2 señales; "fuentes independientes" se cuenta por categoría y no por evento.
+
+**Lo que toca AHORA** (orden acordado el 2026-12-02):
+1. **Quitar ruido respaldado por datos**: `armed conflict` → `requires_context=True` (se asume perder casos tipo "Kabila lidera alianza armada" si no mencionan cobalto); `kasumbalesa` deja de ser keyword suelto y se sustituye por frases de evento ("kasumbalesa border closed", "queue at kasumbalesa"…). Test sintético por cada uno.
+2. **Arreglar el falso negativo.** Opción A (primero): "eventos críticos" que alertan solos — REG-EXPORT-BAN con ancla cobalto en GEO-01 o GEO-07 dispara alerta sin depender de sumar otros eventos (habría alertado el 25 nov a las 08:02). Opción B (después de bajar el FP del 30%): memoria entre runs, agregar hits de las últimas 48–72h desde `state.json`. **Proponer A en `scoring_rules.md` y esperar validación del propietario antes de tocar código.**
+3. Después: credibilidad de las fuentes nuevas (naturalnews, biztoc, slashdot…), investigar por qué NewsAPI no trajo Reuters del veto, limpiar fuentes muertas, una señal por artículo y "fuentes independientes" por evento en la agregación.
+4. Solo con FP < 30% sostenido **y** el falso negativo resuelto: activar Gemini, cerrar Fase 1.5, pasar a Fase 2 (cobre).
 
 **Comandos de la VM para el diagnóstico**:
 ```bash
@@ -182,7 +194,7 @@ Source credibility modifiers: 1.00 (Reuters/Bloomberg vía APIs, ACLED, GDACS, p
 
 **Observabilidad por hit**: cada artículo que produce hits genera una línea `HIT [...] source=X geo=Y n=N | keyword(category,signed_score), ...` en `~/cobalt-alert/logs/scorer.log`. Esencial para auditoría sin scripts forenses.
 
-**Gemini sigue desactivado en producción**: la lógica de Path A/B existe en `framework/llm_validator.py` pero requiere `pip install google-genai` en el venv. Activación pendiente hasta que la tasa de falsos positivos del scoring baje de ~30%.
+**Gemini sigue desactivado en producción**: la lógica de Path A/B existe en `framework/llm_validator.py` pero requiere `pip install google-genai` en el venv. Activación pendiente hasta que la tasa de falsos positivos del scoring baje de ~30% **y** el falso negativo de eventos únicos críticos esté resuelto (un LLM filtra ruido, no crea alertas que la agregación no puede emitir).
 
 ### Spec documents (not code)
 

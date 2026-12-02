@@ -1,7 +1,7 @@
 # 🗺️ HOJA DE RUTA — Sistema multi-asset
 
 > Roadmap estratégico del proyecto. Versión pública (versionada en Git).
-> Última revisión: 2026-10-15
+> Última revisión: 2026-12-02
 
 ---
 
@@ -33,22 +33,27 @@ Sistema **multi-asset de alerta temprana sobre materias primas** con capa de ana
 
 ---
 
-## 📊 Estado del proyecto (2026-10-15)
+## 📊 Estado del proyecto (2026-12-02)
 
 ### ✅ Completado
 - **Fase 1** — framework extraído (`archivos_codigo/framework/` + `assets/cobalt/` + `tests/`), cron VM en el nuevo entry point
-- **Fase 1.5 (casi cerrada)** — pipeline de fuentes saneado: 26 RSS + 3 scraping + ACLED + NewsAPI + GNews, dedup cross-API por URL normalizada, observabilidad por hit
+- **Fase 1.5 (en curso)** — pipeline de fuentes saneado: 26 RSS + 3 scraping + ACLED + NewsAPI + GNews, dedup cross-API por URL normalizada, observabilidad por hit
 - **Precisión del scoring (may–oct 2026)** — cuatro causas de falsos positivos eliminadas: substring en keywords, substring en geo/ancla, colisiones de términos geo (`beni`, `cfm`) y boilerplate de páginas en `full_text`
+- **Medición del ruido tras el fix de boilerplate** (audit 2026-12-02): FP 90% → **60%**
 - 65 tests sintéticos de regresión (cada fix con el suyo)
 - Gemini implementado pero **desactivado** en producción
 
-### ❌ Pendiente (por orden de impacto)
-1. **Medir el ruido tras el fix de boilerplate** (cron 2-3 días + `hits_export`) ← siguiente paso
-2. Decidir `requires_context=True` en keywords genéricos (`coup d'etat`, `military takeover`, `armed conflict`, `mine collapse`, `flash flood`, `cyclone`, `strike`, `port strike`, `sanctions`, `trade embargo`)
-3. Contar una vez por artículo en la agregación + redefinir "fuentes independientes" (por evento, no por categoría)
-4. Rebajar el lenguaje "Por qué actuar ahora" del email mientras la tasa de FP sea alta
-5. Activar Gemini cuando la señal sea limpia
-6. Fase 2 (cobre) → Fase 3 (analista LLM) → Fase 4 (Alpaca) → Fase 5 (métricas)
+### ⚠️ Hallazgo del 2026-12-02
+El veto a la exportación de cobalto de la RDC (precio +33%) se detectó 5 veces y **nunca alertó**. Un evento único no puede cruzar el umbral por diseño de la agregación (mejor hit por cluster; techo SSC 20.7 / SMC 24.8). Ver nota del 2026-12-02 al final.
+
+### ❌ Pendiente (por orden acordado)
+1. **Quitar ruido respaldado por datos**: `armed conflict` → `requires_context=True`; `kasumbalesa` → solo frases de evento ← siguiente paso
+2. **Falso negativo**: "eventos críticos" que alertan solos (opción A, proponer en `scoring_rules.md` y validar antes de codificar); memoria entre runs (opción B) solo tras FP < 30%
+3. Credibilidad de fuentes nuevas, investigar por qué NewsAPI no trajo Reuters del veto, limpiar fuentes muertas (`tpa_tanzania`, `cfm_mozambique`, `miningmx`)
+4. Contar una vez por artículo en la agregación + redefinir "fuentes independientes" (por evento, no por categoría)
+5. Rebajar el lenguaje "Por qué actuar ahora" del email mientras la tasa de FP sea alta
+6. Activar Gemini con FP < 30% sostenido y el falso negativo resuelto
+7. Fase 2 (cobre) → Fase 3 (analista LLM) → Fase 4 (Alpaca) → Fase 5 (métricas)
 
 ---
 
@@ -101,7 +106,7 @@ archivos_codigo/
 
 ### FASE 1.5 — Saneamiento del pipeline de fuentes  *(estimado: 4-8h)*
 
-**Estado: 🔵 EN CURSO** (pipeline completo desde 2026-05-18; may–oct dedicado a precisión del scoring tras ver ~90% de falsos positivos en producción). Falta medir el ruido tras el último fix y decidir `requires_context`. Ver Notas/insights al final.
+**Estado: 🔵 EN CURSO** (pipeline completo desde 2026-05-18; may–oct dedicado a precisión del scoring tras ver ~90% de falsos positivos en producción). Audit 2026-12-02: FP bajó a 60% y apareció un falso negativo estructural (un evento único crítico no puede alertar). Ver Notas/insights al final.
 
 **Objetivo**: tener al menos 3 fuentes cobalto-específicas activas que entreguen contenido relevante de forma consistente. Sin esto, Fase 2-5 construyen sobre datos vacíos.
 
@@ -133,11 +138,17 @@ archivos_codigo/
 - [x] **Fix word boundary en geo y ancla** — `beni` (DRC) matcheaba dentro de "benin" (commit `8a4131e`, tests GB 1-5)
 - [x] **Quitar términos geo que colisionan como palabra entera** — `beni` ("Beni Halba", Sudán) y `cfm` (caudal de aire) (commit `c663283`, tests GB 6-7)
 - [x] **Fix boilerplate en `full_text`** — se extraían barras laterales de "relacionadas"; africanews metía "DRC Ebola outbreak" en todas sus páginas → GEO-01 falso en casi todo. Ahora solo `<p>` (commit `29500d9`, tests AE 5)
-- [ ] **Medir el ruido tras el fix de boilerplate**: cron 2-3 días, sacar `hits_export.txt` y clasificar hits como en el audit del 2026-10-15
-- [ ] **Decidir `requires_context=True`** para keywords genéricos (`coup d'etat`, `military takeover`, `armed conflict`, `mine collapse`, `flash flood`, `cyclone`, `strike`, `port strike`, `sanctions`, `trade embargo`). Trade-off: elimina el ruido de Sahel/Tigray/Somalia pero puede matar señales reales (ej. Kabila liderando alianza armada si el artículo no menciona cobalto). Comprobar con artículos reales antes de cambiar
+- [x] **Medir el ruido tras el fix de boilerplate** (audit 2026-12-02, 24 runs, 15 hits): 60% FP (era ~90%). Detalle en Notas/insights
+- [ ] **`armed conflict` → `requires_context=True`** (4 FP de 15 en el audit del 2026-12-02). Se asume perder casos tipo "Kabila lidera alianza armada" si no mencionan cobalto. Test sintético
+- [ ] **`kasumbalesa` deja de ser keyword suelto**: es un topónimo (3 FP por un interconector eléctrico Zambia-RDC). Sustituir por frases de evento ("kasumbalesa border closed", "queue at kasumbalesa"…). Test sintético
+- [ ] **Falso negativo de eventos únicos críticos** — opción A: REG-EXPORT-BAN con ancla cobalto en GEO-01/GEO-07 alerta por sí solo. Proponer en `scoring_rules.md`, validar con el propietario, luego código + test. Opción B (memoria 48–72h entre runs) solo tras FP < 30%
+- [ ] **Credibilidad de fuentes nuevas** que llegan vía APIs (naturalnews, biztoc, slashdot…): hoy caen al default 0.70 y no cuentan para el bonus multi-fuente
+- [ ] **Investigar por qué NewsAPI no trajo Reuters/Bloomberg del veto de la RDC**
+- [ ] **Limpiar fuentes muertas**: `tpa_tanzania`, `cfm_mozambique` (~170 fallos seguidos), `miningmx` (XML corrupto)
+- [ ] **Decidir `requires_context=True`** para el resto de keywords genéricos (`coup d'etat`, `military takeover`, `mine collapse`, `flash flood`, `cyclone`, `strike`, `port strike`, `sanctions`, `trade embargo`) cuando haya datos que lo justifiquen. En el audit del 2026-12-02 `coup d'etat`/`military takeover` solo dieron 2 FP sin geo (3.2–3.4, inofensivos)
 - [ ] **Contar una vez por artículo** en `aggregate_scores` (hoy un artículo con 2 keywords suma como 2 señales) y **redefinir "fuentes independientes"** como fuentes sobre el mismo evento (hoy 6 artículos no relacionados con la misma categoría cuentan como confirmación cruzada)
 - [ ] **Rebajar el lenguaje del email** ("Por qué actuar ahora", ventana de entrada 48-72h) mientras la tasa de FP sea alta — sugiere una precisión que el sistema no tiene
-- [ ] **Decisión sobre activar Gemini** cuando la señal sea limpia (antes filtraría ruido que debe arreglarse en el scoring)
+- [ ] **Decisión sobre activar Gemini** cuando la señal sea limpia y el falso negativo esté resuelto (antes filtraría ruido que debe arreglarse en el scoring, y no puede crear alertas que la agregación no emite)
 - [ ] **Dedup cross-run con title similarity** (anotado para más adelante). La URL normalization cubre variaciones triviales pero NO "mismo contenido republicado en otro dominio" (Reuters→Yahoo Finance). Requiere extender schema de `processed_urls` para guardar titles. Esperar 1-2 semanas de datos para decidir si justifica el esfuerzo.
 - [ ] Decidir si cambiar de proveedor de VM (Hetzner/OVH) para sortear bloqueo IP de mining.com. Esperar datos.
 
@@ -145,6 +156,7 @@ archivos_codigo/
 - ≥3 fuentes cobalto-específicas activas entregando ≥10 artículos cobalto-relevantes/semana en agregado
 - Hits/día reales ≥1 en promedio durante 7 días consecutivos
 - **Tasa de falsos positivos < 30%** en esos 7 días (añadido 2026-10-15: sin este criterio, "≥1 hit/día" se cumplía con puro ruido)
+- **Un evento único crítico confirmado alerta por sí solo** (añadido 2026-12-02: el veto de la RDC se detectó 5 veces y nunca alertó)
 - ≥80% del config en estado OK (no DEGRADED) durante 7 días consecutivos
 
 **Anti-patrón a evitar**: investigar fuentes durante semanas sin avanzar al siguiente paso. Si tras 8h de research no se han encontrado ≥3 fuentes nuevas viables, **bajar el estándar** (aceptar fuentes con cobertura cobalto incidental pero alto volumen, como Reuters business general) y avanzar — siempre se pueden refinar después con paper trading real (Fase 6).
@@ -376,8 +388,13 @@ Ciclo de mejora:
 - [x] Word boundaries en keywords (`854ceb2`) y en geo/ancla (`8a4131e`)
 - [x] Quitar `beni`/`cfm` de términos geo (`c663283`)
 - [x] Extraer solo `<p>` en `full_text` para eliminar boilerplate (`29500d9`)
-- [ ] Medir ruido tras el fix de boilerplate (2-3 días de cron)
-- [ ] Decidir `requires_context=True` en keywords genéricos (con artículos reales)
+- [x] Medir ruido tras el fix de boilerplate (audit 2026-12-02: 60% FP)
+- [ ] `armed conflict` → `requires_context=True` + test
+- [ ] `kasumbalesa` → frases de evento en vez de topónimo suelto + test
+- [ ] Falso negativo: eventos críticos que alertan solos (spec en `scoring_rules.md` validada → código → test)
+- [ ] Credibilidad de fuentes nuevas vía APIs + investigar ausencia de Reuters del veto RDC
+- [ ] Limpiar fuentes muertas (`tpa_tanzania`, `cfm_mozambique`, `miningmx`)
+- [ ] Decidir `requires_context=True` en el resto de keywords genéricos (con artículos reales)
 - [ ] Una señal por artículo en la agregación + "fuentes independientes" por evento
 - [ ] Rebajar lenguaje "Por qué actuar ahora" en el email
 - [ ] **Dedup robusto cross-run con title similarity** — la URL normalization no cubre "mismo contenido republicado en otro dominio"
@@ -428,3 +445,4 @@ Ciclo de mejora:
 - **2026-05-17/18 (sesión larga)**: Saneamiento completo de Fase 1.5. **+9 fuentes RSS** confirmadas tras curl-test desde IP de GCP (Cobalt Institute, Australian Mining, CNBC Commodities, Resource World, NS Energy, OilPrice, Investing.com, etc.) — 2 descartadas tras forensic audit con feedparser (cleantechnica publica <1/20 días, radio_okapi devuelve archivo histórico de 27 días). **Integración NewsAPI.org** como fetcher genérico (3 queries Boolean cobalto-específicas, free tier 100/día, delay 24h, full_text=True para superar truncado de 200ch). **Integración GNews.io** como segundo API en paralelo (real-time, 100 req/día separados, sleep 2s entre queries por rate limit per-segundo del free tier). **Observabilidad por hit** añadida: cada artículo que dispara genera log INFO con keyword/categoría/score/geo. **URL normalization** para dedup cross-API: `_normalize_url` strip query/fragment/www/slash, evita inflación de 50% en `aggregate_scores` cuando GNews día 1 + NewsAPI día 2 traen el mismo artículo con URLs ligeramente distintas. **Gap militar deployment** cubierto en GEO-CONFLICT (+20 keywords EN/FR/ES/PT, artículo sintético #10). **Fix logging**: COBALT_TEST_MODE=1 ahora solo escribe a consola, no contamina scorer.log de producción. Total **45 tests sintéticos** verdes. Primer hit real detectado en cron natural (artículo de protestas Kenia que disparó `port strike` LOG-PORT por incidental geo+keyword sin anchor — score 11.34, VERDE, no cruzó umbral — documentado como ejemplo del trade-off `requires_context=False`). **Decisiones rechazadas con explicación**: no relajar umbrales por motivación, no scraping directo de Google (ToS + bloqueo IP), no activar Gemini sin tráfico, no title similarity cross-run hasta tener datos reales. Estado: cron entrega 1-3 hits/run en condiciones favorables, observable end-to-end, listo para evaluación de 2-3 días naturales antes de pasar a Gemini activo.
 - **2026-05-20 → 2026-06-02**: Con la observabilidad por hit activa se vio que el cron producía **~93% de falsos positivos** (15 hits, 14 FP en un run; SSC=24.48 sobre puro ruido). Causa 1: `score_article` buscaba keywords como substring → "port strike" dentro de "transport strike" (commit `854ceb2`). Causa 2: el mismo defecto en `detect_geo`/`has_anchor` → "beni" (DRC) dentro de "benin" etiquetaba GEO-01 (commit `8a4131e`).
 - **2026-10-15**: Revisión de 4 meses sin trabajo activo (cron siguió corriendo). **6 emails de alerta** (jul–sep, 4 en NARANJA): de 36 eventos listados solo 3 eran cobalto-relevantes (RDC limita exportaciones de minerales; veto a exportación de cobre en RDC; Glencore $500M en Project Vault, mal etiquetado como `export ban`). **Ninguna alerta estaba justificada por señal real.** `score_history` (90 runs sep–oct): 40% con 0 hits, 18 runs en AMARILLO/NARANJA. Hits de la semana 8–15 oct: 28 de 32 FP. **Causa nueva confirmada en la VM**: `full_text` extraía la página entera; africanews incluye en todas sus páginas una lista de vídeos relacionados ("NEWS 01:12 DRC Ebola outbreak passes 9,000 cases"), así que Ceuta, Bruselas, Somalia o Libia heredaban GEO-01 (peso 1.80) y keywords ajenos (`flash flood` del vídeo de Nepal). Fix: extraer solo `<p>` (commit `29500d9`); la etiqueta `<article>` de africanews está vacía, así que no servía. También se quitaron `beni` y `cfm` de los términos geo (commit `c663283`). **Causa pendiente**: keywords genéricos con `requires_context=False` disparando en artículos reales pero no cobalto (golpes en el Sahel, guerra en Tigray). **Problemas de agregación detectados**: un artículo con 2 keywords cuenta como 2 señales; "fuentes independientes" se cuenta por categoría, no por evento (6 artículos no relacionados = "confirmación cruzada"). **Lección**: el criterio de éxito "≥1 hit/día" se cumplía con ruido → añadido "tasa de FP < 30%". El email sugiere ventanas de entrada con tickers concretos: no apto para decisiones hasta bajar el ruido. 65 tests sintéticos verdes.
+- **2026-12-02**: Audit de 24 runs (25 nov → 2 dic, VM en `1ab4bbe`), 15 hits. **9 FP (60%, era ~90%)**: el fix de boilerplate funcionó. FP por keyword: `armed conflict` 4 (Liberia/ONU, zimbabuense en el ejército ruso, seguridad marítima en Mozambique, Sudán del Sur); `kasumbalesa` 3 (LOG-ROAD, 8.1; noticias de un interconector eléctrico Zambia-RDC — un topónimo usado como keyword de evento); `coup d'etat`/`military takeover` sin geo 2 (3.2–3.4, inofensivos). 1 dudoso: matanzas del ADF en el este de la RDC (`armed conflict`, 15.1). **5 señales reales, todas el mismo evento**: la RDC suspende/reimpone el veto a la exportación de cobalto (naturalnews, biztoc, northern_miner "Cobalt price jumps 33% ahead of Congo export ban", slashdot; `export ban`, GEO-01, 14.5–17.6). **Falso negativo grave**: ese evento nunca alertó (máx. SSC 19.69, SMC 22.59). Causa estructural en `aggregate_scores`: agrupa por (categoría, geo) y toma el mejor hit del cluster, así que un evento único vale como mucho su mejor hit. Techo de `export ban` en GEO-01: 5.0 × 1.80 × 2.3 × 1.0 = 20.7 → SSC 20.7 / SMC 24.8; con el bonus ×1.30 de 3 fuentes cred ≥0.80, SSC 26.9 / SMC 32.3. Un evento solo no alcanza nunca SSC≥31 ni SMC≥41; solo la regla combinada con bonus, y el bonus casi nunca se da porque cada run solo puntúa artículos nuevos. naturalnews/biztoc/slashdot no están en `SOURCE_CREDIBILITY` (0.70 por defecto, 0 para el bonus). **Lección**: el sistema alerta cuando coinciden muchas categorías (que es el ruido) y no cuando hay un único evento real; medir solo FP escondía el problema contrario. Sin explicar: no hubo hits de Reuters/Bloomberg del veto aunque la query 1 de NewsAPI debería traerlos. Salud de fuentes: NewsAPI y GNews OK; muertas `tpa_tanzania` y `cfm_mozambique` (~170 fallos seguidos) y `miningmx` (XML corrupto, 49 fallos). Plan acordado: (1) `armed conflict` con contexto + `kasumbalesa` como frases de evento; (2) "eventos críticos" que alertan solos, especificado primero en `scoring_rules.md` (habría alertado el 25 nov a las 08:02); (3) credibilidad de fuentes nuevas, Reuters ausente, fuentes muertas, una señal por artículo, fuentes independientes por evento; (4) Gemini y Fase 2.
