@@ -43,6 +43,7 @@ class Zone:
     label: str
     terms: Tuple[str, ...]
     parent: Optional[str] = None
+    separate: bool = False      # sus eventos locales no se unen a los del país
 
 
 @dataclass(frozen=True)

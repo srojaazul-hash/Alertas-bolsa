@@ -61,7 +61,7 @@ ZONES = (
     Zone("RDC-ESTE", "Este de la RDC (Kivu/Ituri)", (
         "north kivu", "south kivu", "nord-kivu", "sud-kivu", "kivu", "goma", "bukavu", "ituri",
         "butembo", "bunia", "walikale", "masisi", "rubaya", "uvira", "eastern congo", "east congo",
-        "eastern drc", "eastern dr congo", "est de la rdc", "est du congo"), parent="RDC"),
+        "eastern drc", "eastern dr congo", "est de la rdc", "est du congo"), parent="RDC", separate=True),
     Zone("ZAMBIA", "Zambia", (
         "zambia", "zambian", "zambie", "copperbelt", "copper belt", "ndola", "kitwe", "chingola",
         "chililabombwe", "mufulira", "chambishi", "nchanga", "konkola", "lumwana", "kansanshi",

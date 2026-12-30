@@ -122,7 +122,7 @@ arrastra al evento, y añadir artículos menores no lo infla.
   tipo (un puerto cerrado envejece en días; un veto, en semanas).
 - **Fases**: si llega evidencia contraria y supera el umbral de giro, el evento cambia de fase
   ("alivio" o "reactivación"). Solo cuenta la evidencia posterior al inicio de la fase.
-- **Cierre**: cuando el score vigente cae por debajo de 5.
+- **Cierre**: cuando el score vigente cae por debajo de 5 y lleva más de 3 días sin noticias.
 
 ## 5. Niveles y alerta
 
