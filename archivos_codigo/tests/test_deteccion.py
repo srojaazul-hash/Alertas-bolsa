@@ -151,6 +151,72 @@ class VetoDeExportacion(unittest.TestCase):
         self.assertLess(severity("Congo could ban cobalt exports"), severity("Congo bans cobalt exports"))
 
 
+class MedidaDeDiciembre(unittest.TestCase):
+    """Fallos vistos al medir con titulares nuevos (2026-12-30), reescritos."""
+
+    def check(self, detector, title, category, direction):
+        with self.subTest(title=title):
+            signal = detector.detect(title, "")
+            self.assertIsNotNone(signal)
+            self.assertEqual((signal.category, signal.direction), (category, direction))
+
+    def test_fin_de_ano_no_es_fin_del_veto(self):
+        for when in ("by end of year", "until the end of 2026", "at year-end"):
+            self.check(COBALT, f"Producer sees unsold cobalt {when} due to Congo export ban",
+                       "REG-EXPORT-BAN", 1)
+        self.check(COBALT, "Congo to end cobalt export ban", "REG-EXPORT-BAN", -1)
+
+    def test_suavizar_el_embargo_es_alivio(self):
+        self.check(COBALT, "La RDC assouplit l'embargo sur ses exportations de cobalt", "REG-EXPORT-BAN", -1)
+
+    def test_limites_sin_decir_exportacion(self):
+        self.check(COBALT, "Miner criticises Congo cobalt curbs", "REG-EXPORT-LIMIT", 1)
+
+    def test_produccion_que_cae(self):
+        self.check(COPPER, "Chile copper output falls 9% in July", "OPS-CUT", 1)
+        self.check(COPPER, "La producción de cobre en Chile cae un 9% en julio", "OPS-CUT", 1)
+        signal = COPPER.detect("Copper falls as China industrial production rises", "")
+        self.assertNotEqual(signal and signal.category, "OPS-CUT")
+
+    def test_nueva_oferta_es_contexto_y_nunca_alerta(self):
+        for title in ("Board approves big copper mine expansion in Chile",
+                      "Minera impulsa ampliación de mina de cobre en Chile"):
+            self.check(COPPER, title, "OPS-EXPANSION", -1)
+            self.assertLess(severity(title, detector=COPPER), COPPER_CONFIG.alert_min)
+
+    def test_acumular_reservas_sube_la_demanda(self):
+        self.check(COBALT, "Pentagon moves to stockpile cobalt", "DEM-SURGE", 1)
+
+
+class EventosConocidos(unittest.TestCase):
+    """Un hecho mayor contado por una agencia tiene que poder alertar por sí solo.
+
+    Es el fallo que motivó la v2: el veto de la RDC se detectó cinco veces y nunca alertó.
+    """
+
+    def test_una_agencia_basta(self):
+        for detector, title in (
+                (COBALT, "Congo suspends cobalt exports"),
+                (COBALT, "Congo blocks exports from the Tenke Fungurume copper and cobalt mine"),
+                (COPPER, "Panama orders closure of First Quantum copper mine"),
+                (COPPER, "Freeport declares force majeure at Grasberg"),
+                (COPPER, "Ivanhoe suspends underground mining at Kakula after seismic activity"),
+                (COPPER, "Workers go on strike at Escondida mine")):
+            with self.subTest(title=title):
+                self.assertGreaterEqual(0.85 * severity(title, detector=detector), detector.cfg.alert_min)
+
+    def test_huelgas_que_acaban_y_que_no(self):
+        for title, direction in (("Union suspends strike at Chile copper mine", -1),
+                                 ("Miner removes striking workers at Chile copper mine", 1),
+                                 ("Strike suspends output at Chile copper mine", 1)):
+            with self.subTest(title=title):
+                self.assertEqual(COPPER.detect(title, "").direction, direction)
+
+    def test_pedir_sanciones_no_es_imponerlas(self):
+        self.assertLess(severity("Chile's president seeks sanctions against copper miner", detector=COPPER),
+                        ALERTA)
+
+
 class RuidoDeAuditorias(unittest.TestCase):
     """Falsos positivos del audit del 2026-12-02, más los del primer ciclo de la v2."""
 

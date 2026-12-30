@@ -19,6 +19,7 @@
 | `OPS-HALT` | Parada de mina o planta | 0.80 | SITIO | PARADA | 10 | 1 | 0.7 |
 | `OPS-FORCE-MAJEURE` | Fuerza mayor | 0.80 | SITIO | PARADA | 14 | 1 | 0.7 |
 | `OPS-CUT` | Recorte de producción | 0.45 | SITIO | PARADA | 14 | 0.7 | 1 |
+| `OPS-EXPANSION` | Nueva oferta (aprobación, ampliación o arranque) | 0.30 | SITIO | OFERTA | 30 | 0 | 1 |
 | `OPS-ACCIDENT` | Accidente minero | 0.45 | SITIO | PARADA | 7 | 1 | 0.4 |
 | `LAB-STRIKE` | Huelga | 0.70 | SITIO | HUELGA | 7 | 1 | 0.6 |
 | `LAB-STRIKE-THR` | Amenaza de huelga | 0.35 | SITIO | HUELGA | 7 | 0.6 | 1 |
@@ -72,8 +73,8 @@ Cuánto importa la zona según el alcance del evento. Las que no salen usan 0.03
 
 | Categoría | Fuerza | Dirección | Exige | Patrón |
 |---|---|---|---|---|
-| `REG-EXPORT-BAN` | 1.0 | aprieta | mineral, sector o zona crítica | ban, bans, banned, banning, bar, bars, barred, halt… (+44) **~** export, exports, exporting, exportation, exportations, shipment, shipments, exportacion… (+4) (6) |
-| `REG-EXPORT-LIMIT` | 1.0 | aprieta | mineral, sector o zona crítica | quota*, curb*, restrict*, limit, limits, limited, control*, cap… (+7) **~** export, exports, exporting, exportation, exportations, shipment, shipments, exportacion… (+4) (5) |
+| `REG-EXPORT-BAN` | 1.0 | aprieta | mineral, sector o zona crítica | ban, bans, banned, banning, bar, bars, barred, halt… (+46) **~** export, exports, exporting, exportation, exportations, shipment, shipments, exporters… (+7) (6) |
+| `REG-EXPORT-LIMIT` | 1.0 | aprieta | mineral, sector o zona crítica | quota*, curb*, restrict*, limit, limits, limited, control*, cap… (+7) **~** export, exports, exporting, exportation, exportations, shipment, shipments, exporters… (+7) (5) |
 | `REG-EXPORT-LIMIT` | 0.8 | aprieta | mineral, sector o zona crítica | export condition*, export rule*, export permit*, export licen*, conditions d'exportation |
 | `REG-EXPORT-BAN` | 0.9 | alivia | mineral, sector o zona crítica | resum*, restart*, reopen*, allow*, authori*, reanud*, reprend*, reprise… (+3) **~** exports, shipments, exporting, exportations, exportaciones, exportacoes (3) |
 | `REG-LICENSE` | 1.0 | aprieta | — | suspend*, revok*, cancel*, withdraw*, strip*, suspendue*, revoc* **~** mining licen*, mine permit*, mining permit*, mining right*, licence miniere, permis minier*, licencia minera, concesion minera… (+1) (5) |
@@ -94,7 +95,14 @@ Cuánto importa la zona según el alcance del evento. Las que no salen usan 0.03
 | `OPS-HALT` | 0.9 | aprieta | mineral, sector o zona crítica | suspend, suspends, suspended, shuts, suspendido, suspende **~** miner, mining company, producer, subsidiary, minera, filiale (4) |
 | `OPS-HALT` | 0.8 | aprieta | — | seal, seals, sealed, scelle* **~** offices, mine, mines, site, sites (3) |
 | `OPS-FORCE-MAJEURE` | 1.0 | aprieta | mineral, sector o zona crítica | force majeure, fuerza mayor |
-| `OPS-CUT` | 1.0 | aprieta | mineral, sector o zona crítica | cut, cuts, cutting, lower*, reduc*, slash*, trim*, recort*… (+2) **~** output, production, guidance, produccion, operations, mining (4) |
+| `OPS-CUT` | 1.0 | aprieta | mineral, sector o zona crítica | cut, cuts, cutting, lower*, reduc*, slash*, trim*, recort*… (+2) **~** output, production, guidance, produccion, operations, mining, quota* (4) |
+| `OPS-CUT` | 0.9 | aprieta | mineral, sector o zona crítica | output, production, mine supply **~** fall, falls, fell, drop, drops, dropped, declin*, slump*… (+3) (1) |
+| `OPS-CUT` | 0.9 | aprieta | mineral, sector o zona crítica | miss, misses, missed **~** output, production, guidance (3) |
+| `OPS-CUT` | 0.9 | aprieta | mineral, sector o zona crítica | produccion, oferta minera, production miniere, producao **~** cae, caen, cayo, caida, retroced*, desplom*, baisse, recule… (+2) (5) |
+| `REG-LICENSE` | 0.6 | aprieta | mineral, sector o zona crítica | moratorium, moratoire, moratoria **~** mine, mines, mining, smelter, smelters, smelting, refinery, refineries… (+43) (3) |
+| `OPS-EXPANSION` | 1.0 | alivia | mineral, sector o zona crítica | approv*, greenlight*, green light, clears way, expand*, expansion, begin*, start*… (+8) **~** mine, mines, mining, smelter, refinery, copper project, cobalt project, mina… (+4) (4) |
+| `OPS-EXPANSION` | 0.9 | alivia | mineral, sector o zona crítica | output, production **~** rise, rises, rose, climb*, grow, grows, grew, record (1) |
+| `OPS-EXPANSION` | 0.9 | alivia | mineral, sector o zona crítica | produccion, production miniere **~** crece, crecio, sube, aumenta, aumento, augmente (6) |
 | `DEM-SURGE` | 0.9 | aprieta | mineral | supply shock, supply crunch, supply squeeze, supply deficit, tightening supply, tight supply, supply shortage* |
 | `OPS-HALT` | 0.9 | alivia | mineral, sector o zona crítica | resum*, restart*, reopen*, allow*, authori*, reanud*, reprend*, reprise… (+5) **~** mine, mines, operations, production, output, plant, smelter, refinery… (+3) (4) |
 | `OPS-ACCIDENT` | 1.0 | aprieta | — | collaps*, landslide*, explosion*, cave-in, cave in, accident*, mudslide*, mudflow… (+14) **~** mine, mines, miner, miners, mining, site minier, sites miniers, miniere*… (+15) (6) |
@@ -117,9 +125,11 @@ Cuánto importa la zona según el alcance del evento. Las que no salen usan 0.03
 | `FMA-FLOOD` | 1.0 | aprieta | — | flood*, flash flood*, cyclone, inondation*, inundacion*, inundac*, ciclone, ciclon… (+3) **~** mine, mines, mining, mina, minas (5) |
 | `FMA-POWER` | 0.9 | aprieta | mineral, sector o zona crítica | power outage*, power cut*, load shedding, hydroelectric shortage, power shortage*, power rationing, delestage, coupure d'electricite… (+2) |
 | `REG-EXPORT-BAN` | 0.9 | aprieta | — | ban, bans, embargo, veto, freeze, moratorium, gel, interdiction **~** cobalt, cobalto (3) |
+| `REG-EXPORT-LIMIT` | 0.9 | aprieta | — | curb, curbs, quota*, restrictions, controls, cuota*, restriccion* **~** cobalt, cobalto (3) |
 | `MKT-PRICE` | 1.0 | aprieta | mineral | price, prices, futures, cours, prix, precio, precios, preco… (+1) **~** surg*, soar*, jump*, spik*, rall*, rebound*, skyrocket*, record high… (+6) (4) |
 | `MKT-PRICE` | 1.0 | alivia | mineral | price, prices, futures, cours, prix, precio, precios, preco… (+1) **~** slump*, plung*, plummet*, tumbl*, crash*, collaps*, slid*, sink*… (+4) (4) |
 | `DEM-SURGE` | 1.0 | aprieta | — | cobalt shortage, cobalt supply deficit, cobalt deficit, cobalt stockpil*, strategic reserve cobalt, penurie de cobalt, deficit de cobalto, escassez de cobalto |
+| `DEM-SURGE` | 1.0 | aprieta | — | to stockpile, stockpiling, strategic reserve*, strategic stockpile*, squeeze, shortage* **~** cobalt, cobalto (5) |
 | `DEM-SUBSTITUTE` | 0.9 | alivia | — | cobalt-free batter*, cobalt-free cathode*, batterie sans cobalt, bateria sin cobalto, bateria sem cobalto |
 | `DEM-SUBSTITUTE` | 0.6 | alivia | — | lfp batter*, lmfp batter*, lithium iron phosphate, sodium-ion batter*, batterie lfp, bateria lfp, solid state batter* |
 

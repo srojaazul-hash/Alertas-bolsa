@@ -30,7 +30,7 @@ _RELIEF_BEFORE = (
     "averts", "averted", "avoid", "avoids", "avoided", "restor*", "call* off", "called off", "resolv*", "clears", "cleared",
     "leve", "lever", "levee", "leveront", "met fin", "mettre fin", "fin de", "fin du", "remplac*",
     "evita", "evitan", "evitar", "levanta", "levantan", "levantar", "pone fin", "poner fin", "fin del", "suspende el veto",
-    "encerra", "termina",
+    "encerra", "termina", "loosen*", "assoupli*", "alleg*", "suaviza*", "flexibiliza*",
 )
 # "export freeze lifted cobalt 48%" NO es alivio: "lifted" detrás solo vale en pasiva.
 _PASSIVE = r"(?:is|was|been|be|being|are|were|est|ete|sera|fue|ha sido|foi)"
@@ -41,15 +41,22 @@ _RELIEF_AFTER = ("lifted by", "lifted in", "lifted on", "lifted from", "lifted a
 _THREAT_BEFORE = (
     "could", "may", "might", "would", "threat*", "warn*", "consider*", "mull*", "weigh*", "if",
     "risk of", "risks", "fear*", "propos*", "plans", "planning", "possible",
-    "potential", "looms", "pourrait", "menace*", "envisage", "podria", "amenaza*", "ameaca*",
+    "potential", "looms", "pourrait", "veut", "quiere", "menace*", "envisage", "podria", "amenaza*", "ameaca*",
 )
 _REQUEST_BEFORE = ("calls for", "calls on", "call on", "urges", "urged", "demands", "demanded",
-                   "wants", "exige", "exigen", "pide", "piden", "demande", "appelle", "reclame*")
+                   "wants", "seek", "seeks", "seeking", "exige", "exigen", "pide", "piden", "demande", "appelle", "reclame*")
 _THREAT_AFTER = ("threat*", "looms", "looming", "notice", "possible", "likely")
 _NEGATION_BEFORE = ("no", "not", "never", "without", "deny", "denies", "denied", "rules out",
                     "ruled out", "prevent*", "don't", "won't", "isn't", "sans", "jamais",
                     "dement", "sin", "nunca", "niega", "nao", "sem", "nega")
 _NEGATION_AFTER = r"(?:has|have|had|is|was|are|were|did|does|do|will)" + GAP + r"not"
+
+
+# "Open-ended halt" y "by end of year" llevan "end" pero no anuncian ningún final.
+_NOT_AN_END = re.compile(
+    r"open-ended|year-end|(?<!\w)(?:by|until|till|before|at|since|from) (?:the )?end(?!\w)"
+    r"|(?<!\w)end of (?:the |this |next )?(?:year|month|week|quarter|decade|\d{4}"
+    r"|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)")
 
 
 def _before(terms, gap):
@@ -61,6 +68,7 @@ def _after(core, gap):
 
 
 _RX_RELIEF_BEFORE = _before(_RELIEF_BEFORE, 4)
+_RX_STRIKE_RELIEF = _before(("suspend*", "depone*"), 2)
 _RX_RELIEF_AFTER = _after("(?:" + any_of(_RELIEF_AFTER) + r"|lifted(?=\s*(?:[.,;:]|$)))", 1)
 _RX_RELIEF_AFTER_PASSIVE = _after(_PASSIVE + r"(?:" + GAP + r"\w+)?" + GAP
                                   + any_of(_RELIEF_AFTER_PASSIVE), 1)
@@ -85,10 +93,11 @@ class Detector:
             if rule.category not in cfg.categories:
                 raise ValueError(f"regla con categoría desconocida: {rule.category}")
             blocked = _after(any_of(rule.not_followed_by), 1) if rule.not_followed_by else None
+            inside = compile_terms(rule.not_containing)
             if rule.terms:
-                self._rules.append((rule, compile_terms(rule.terms), blocked))
+                self._rules.append((rule, compile_terms(rule.terms), blocked, inside))
             if rule.near:
-                self._rules.append((rule, compile_near(*rule.near), blocked))
+                self._rules.append((rule, compile_near(*rule.near), blocked, inside))
 
     # -- API ---------------------------------------------------------------
 
@@ -114,9 +123,11 @@ class Detector:
         zones = [(idx, in_title, zone.code) for zone, rx in self._zones
                  for idx, in_title in doc.positions(rx)]
         found = []
-        for rule, pattern, blocked in self._rules:
+        for rule, pattern, blocked, inside in self._rules:
             for m in pattern.finditer(doc.text):
                 if blocked is not None and blocked.search(doc.text[m.end():m.end() + 60]):
+                    continue
+                if inside is not None and inside.search(m.group()):
                     continue
                 signal = self._evaluate(doc, rule, m, strong, weak, zones)
                 if signal is not None:
@@ -209,7 +220,7 @@ class Detector:
         before = doc.text[start:m.start()]
         if start and " " in before:
             before = before[before.index(" "):]   # no partir una palabra ("week|end")
-        before = before.replace("open-ended", "")  # "open-ended halt" no es un final
+        before = _NOT_AN_END.sub("", before)
         # También el interior de la frase salvo su última palabra: en "sindicato evita
         # huelga" o "union threatens strike" la pista está entre los dos términos.
         contexts = (before, before + m.group()[:m.group().rfind(" ") + 1])
@@ -219,8 +230,11 @@ class Detector:
             return any(pattern.search(c) for c in contexts)
 
         direction = rule.direction
-        if direction > 0 and (precedes(_RX_RELIEF_BEFORE) or _RX_RELIEF_AFTER.search(after)
+        # "Removes striking workers" habla de personas: no acaba la huelga.
+        if direction > 0 and "striking" not in m.group() and (precedes(_RX_RELIEF_BEFORE) or _RX_RELIEF_AFTER.search(after)
                               or _RX_RELIEF_AFTER_PASSIVE.search(after)):
+            direction = -1
+        if direction > 0 and rule.category.startswith("LAB-") and precedes(_RX_STRIKE_RELIEF):
             direction = -1
         if precedes(_RX_NEGATION_BEFORE) or _RX_NEGATION_AFTER.search(after):
             # "LFP no sustituye al cobalto" apoya la demanda: invierte el signo.

@@ -36,6 +36,7 @@ class Rule:
     needs_anchor: bool = False  # mineral o término del sector cerca, o zona crítica
     needs_strong: bool = False  # el mineral mismo cerca, sin excepción por zona
     not_followed_by: Tuple[str, ...] = ()
+    not_containing: Tuple[str, ...] = ()    # palabras que, en medio de la frase, la anulan
 
 
 @dataclass(frozen=True)

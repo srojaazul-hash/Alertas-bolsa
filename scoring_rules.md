@@ -62,6 +62,11 @@ Kivu, a más de 1.000 km de las minas de cobalto, casi nada. En la v1 ambos val�
 - Sin zona cercana se usa la más citada del texto, penalizada.
 - Sin ninguna zona pero con el mineral en el título: `GLOBAL`.
 
+**Países con una sola mina gigante.** Si en un país "la mina" es una sola y pesa más del 1% del
+mundo (Grasberg en Indonesia, Cobre Panamá), su exposición no puede ser menor que la de una mina
+cualquiera de Chile. Corregido el 2026-12-30: el techo de Cobre Panamá era 32, así que su cierre en
+2023 no habría alertado nunca.
+
 ### 3.2 Relevancia: gradual, no binaria
 
 La v1 descartaba o aceptaba. Ahora un conflicto armado en Katanga que no menciona cobalto baja
@@ -100,6 +105,12 @@ un veto con menos puntos: es un evento con efecto contrario en el precio.
 - El verbo de alivio tiene que actuar **sobre** la restricción: "*lifts* export ban" es alivio;
   "export ban *lifts* prices" no.
 - "*Resumes* exports" es alivio; "*resumes* export ban" es restricción.
+- En una huelga, "suspender" es alivio (*suspend strike*), y echar a los huelguistas no lo es.
+- "End" como fecha no es un final: "unsold by *end of year* citing export ban" sigue siendo
+  restricción.
+- **Nueva oferta** (`OPS-EXPANSION`): aprobar, ampliar o arrancar una mina, o producir más, es
+  alivio, pero tarda años o ya está descontado. Tiene impacto 0,30 y grupo propio: se registra como
+  contexto, no llega a alerta y no puede "cerrar" una parada de otra mina.
 
 ### 3.4 Modalidad
 

@@ -40,11 +40,19 @@ _PRICE = ("price", "prices", "futures", "cours", "prix", "precio", "precios", "p
 COBALT_RULES = (
     # "Congo's cobalt ban", "embargo sur le cobalt": no dicen "exportación".
     Rule("REG-EXPORT-BAN", 0.9, near=(_BAN_NOUNS, ("cobalt", "cobalto"), 3)),
+    # "Congo's cobalt curbs", "quotas de cobalt".
+    Rule("REG-EXPORT-LIMIT", 0.9, near=(
+        ("curb", "curbs", "quota*", "restrictions", "controls", "cuota*", "restriccion*"),
+        ("cobalt", "cobalto"), 3)),
     Rule("MKT-PRICE", 1.0, needs_strong=True, near=(_PRICE, _UP, 4)),
     Rule("MKT-PRICE", 1.0, needs_strong=True, near=(_PRICE, _DOWN, 4), direction=-1),
     Rule("DEM-SURGE", 1.0, terms=(
         "cobalt shortage", "cobalt supply deficit", "cobalt deficit", "cobalt stockpil*",
         "strategic reserve cobalt", "penurie de cobalt", "deficit de cobalto", "escassez de cobalto")),
+    # Solo el verbo: "cobalt stockpiles" a secas suele ser género sin vender.
+    Rule("DEM-SURGE", 1.0, near=(
+        ("to stockpile", "stockpiling", "strategic reserve*", "strategic stockpile*", "squeeze",
+         "shortage*"), ("cobalt", "cobalto"), 5)),
     Rule("DEM-SUBSTITUTE", 0.9, direction=-1, terms=(
         "cobalt-free batter*", "cobalt-free cathode*", "batterie sans cobalt", "bateria sin cobalto",
         "bateria sem cobalto")),

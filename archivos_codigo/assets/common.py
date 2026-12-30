@@ -27,6 +27,7 @@ _CATEGORIES = [
     Category("OPS-HALT", "Parada de mina o planta", 0.80, SITE, "PARADA", 10, 21, 1.0, 0.7),
     Category("OPS-FORCE-MAJEURE", "Fuerza mayor", 0.80, SITE, "PARADA", 14, 30, 1.0, 0.7),
     Category("OPS-CUT", "Recorte de producción", 0.45, SITE, "PARADA", 14, 30, 0.7, 1.0),
+    Category("OPS-EXPANSION", "Nueva oferta (aprobación, ampliación o arranque)", 0.30, SITE, "OFERTA", 30, 60, 0.0, 1.0),
     Category("OPS-ACCIDENT", "Accidente minero", 0.45, SITE, "PARADA", 7, 14, 1.0, 0.4),
     Category("LAB-STRIKE", "Huelga", 0.70, SITE, "HUELGA", 7, 21, 1.0, 0.6),
     Category("LAB-STRIKE-THR", "Amenaza de huelga", 0.35, SITE, "HUELGA", 7, 21, 0.6, 1.0),
@@ -126,7 +127,7 @@ ZONE_EXCLUSIONS = ("african union", "european union", "union africaine", "union 
 
 _BAN = ("ban", "bans", "banned", "banning", "bar", "bars", "barred", "halt", "halts", "halted",
         "halting", "suspend*", "suspension", "freez*", "froze", "frozen", "stop", "stops", "stopped",
-        "stopping", "block", "blocks", "blocked", "embargo*", "prohibit*", "moratorium", "pause",
+        "stopping", "block", "blocks", "blocked", "embargo*", "prohibit*", "moratorium", "moratoire", "moratoria", "pause",
         "paused", "pauses", "pulls the plug", "slams door", "shuts off", "outlaw*",
         # FR / ES / PT
         "interdit", "interdiction", "bloque*", "gel", "gele*", "arrete*", "arret", "ferme", "embargos",
@@ -135,6 +136,7 @@ _BAN = ("ban", "bans", "banned", "banning", "bar", "bars", "barred", "halt", "ha
 _LIMIT = ("quota*", "curb*", "restrict*", "limit", "limits", "limited", "control*", "cap", "caps",
           "cuota*", "restriccion*", "cota", "cotas", "restricao", "plafonn*")
 _EXPORTS = ("export", "exports", "exporting", "exportation", "exportations", "shipment", "shipments",
+            "exporters", "exportateurs", "exportadores",
             "exportacion", "exportaciones", "exportacao", "exportacoes", "commercialisation")
 _EXPORTS_PLURAL = ("exports", "shipments", "exporting", "exportations", "exportaciones", "exportacoes")
 _RESUME = ("resum*", "restart*", "reopen*", "allow*", "authori*", "reanud*", "reprend*", "reprise",
@@ -239,7 +241,8 @@ RULES = (
         "protests", "civil unrest", "manifestations", "troubles civils", "protestos", "protestas",
         "riots")),
     # --- Operaciones ---
-    Rule("OPS-HALT", 1.0, needs_anchor=True, near=(_HALT, _MINE, 7)),
+    Rule("OPS-HALT", 1.0, needs_anchor=True, near=(_HALT, _MINE, 7),
+         not_containing=("strike", "huelga", "greve")),   # "suspends strike at mine"
     Rule("OPS-HALT", 0.9, needs_anchor=True, near=(
         ("suspend", "suspends", "suspended", "shuts", "suspendido", "suspende"),
         ("miner", "mining company", "producer", "subsidiary", "minera", "filiale"), 4)),
@@ -250,7 +253,29 @@ RULES = (
     Rule("OPS-CUT", 1.0, needs_anchor=True, near=(
         ("cut", "cuts", "cutting", "lower*", "reduc*", "slash*", "trim*", "recort*", "scal* back",
          "curtail*"),
-        ("output", "production", "guidance", "produccion", "operations", "mining"), 4)),
+        ("output", "production", "guidance", "produccion", "operations", "mining", "quota*"), 4)),
+    # Producir menos sin haberlo decidido. En inglés la distancia es corta a propósito:
+    # "copper falls as China production rises" no es una caída de producción.
+    Rule("OPS-CUT", 0.9, needs_anchor=True, near=(
+        ("output", "production", "mine supply"),
+        ("fall", "falls", "fell", "drop", "drops", "dropped", "declin*", "slump*", "plung*", "dip", "dips"), 1)),
+    Rule("OPS-CUT", 0.9, needs_anchor=True, near=(
+        ("miss", "misses", "missed"), ("output", "production", "guidance"), 3)),
+    Rule("OPS-CUT", 0.9, needs_anchor=True, near=(
+        ("produccion", "oferta minera", "production miniere", "producao"),
+        ("cae", "caen", "cayo", "caida", "retroced*", "desplom*", "baisse", "recule", "cai", "queda"), 5)),
+    Rule("REG-LICENSE", 0.6, needs_anchor=True, near=(("moratorium", "moratoire", "moratoria"), _MINE, 3)),
+    # --- Nueva oferta: contexto, no alerta ---
+    Rule("OPS-EXPANSION", 1.0, needs_anchor=True, direction=-1, near=(
+        ("approv*", "greenlight*", "green light", "clears way", "expand*", "expansion", "begin*", "start*",
+         "opens", "inaugurat*", "aprueba*", "ampli*", "expansion", "inaugur*", "arranca*", "agrandi*"),
+        ("mine", "mines", "mining", "smelter", "refinery", "copper project", "cobalt project", "mina",
+         "minera", "fundicion", "refineria", "raffinerie"), 4),
+         not_followed_by=("strike", "suspension", "halt")),
+    Rule("OPS-EXPANSION", 0.9, needs_anchor=True, direction=-1, near=(
+        ("output", "production"), ("rise", "rises", "rose", "climb*", "grow", "grows", "grew", "record"), 1)),
+    Rule("OPS-EXPANSION", 0.9, needs_anchor=True, direction=-1, near=(
+        ("produccion", "production miniere"), ("crece", "crecio", "sube", "aumenta", "aumento", "augmente"), 6)),
     Rule("DEM-SURGE", 0.9, needs_strong=True, terms=(
         "supply shock", "supply crunch", "supply squeeze", "supply deficit", "tightening supply",
         "tight supply", "supply shortage*")),

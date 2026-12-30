@@ -17,7 +17,8 @@ EXPOSURE = {
                "MEXICO": 0.3, "AUSTRALIA": 0.3, "MONGOLIA": 0.25, "ASIA-CENTRAL": 0.25,
                "CANADA": 0.2, "BRASIL": 0.15, "EUROPA": 0.15, GLOBAL: 0.6, "*": 0.03},
     SITE: {"CHILE": 0.75, "PERU": 0.65, "RDC-CINTURON": 0.75, "RDC": 0.4, "RDC-ESTE": 0.05,
-           "INDONESIA": 0.55, "ZAMBIA": 0.45, "PANAMA": 0.4, "CHINA": 0.4, "EEUU": 0.35,
+           # Grasberg y Cobre Panamá son, cada una, "la mina" de su país.
+           "INDONESIA": 0.7, "ZAMBIA": 0.45, "PANAMA": 0.6, "CHINA": 0.4, "EEUU": 0.35,
            "MEXICO": 0.3, "AUSTRALIA": 0.3, "MONGOLIA": 0.35, "CANADA": 0.25, "ASIA-CENTRAL": 0.2,
            "BRASIL": 0.15, "EUROPA": 0.15, GLOBAL: 0.4, "*": 0.03},
     TRANSIT: {"RDC-CINTURON": 0.6, "ZAMBIA": 0.5, "RDC": 0.4, "SUDAFRICA": 0.4, "TANZANIA": 0.4,
@@ -86,7 +87,7 @@ COPPER_CONFIG = AssetConfig(
     # Minas cuyo nombre basta para saber que se habla de cobre.
     strong_anchors=("copper", "cobre", "cuivre", "copper's", "escondida", "collahuasi", "los bronces",
                     "el teniente", "chuquicamata", "los pelambres", "las bambas", "cerro verde",
-                    "antamina", "quellaveco", "grasberg", "cobre panama", "kamoa", "oyu tolgoi",
+                    "antamina", "quellaveco", "grasberg", "cobre panama", "kamoa", "kakula", "oyu tolgoi",
                     "highland valley", "reko diq"),
     weak_anchors=("critical mineral*", "critical metal*", "base metal*", "mining compan*", "miners",
                   "mining", "minera", "mineria", "codelco", "freeport", "glencore", "antofagasta",
