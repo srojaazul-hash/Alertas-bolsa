@@ -54,6 +54,7 @@ class Instrument:
     name: str
     sign: int
     thesis: str
+    fit: float = 0.5            # 0–1, cuánto depende del suministro de este mineral
     tradable: bool = True       # operable en el paper trading
 
 
@@ -81,6 +82,8 @@ class AssetConfig:
     instruments: Tuple[Instrument, ...]
     sources: Tuple[Source, ...] = ()
     queries: Dict[str, Tuple[str, ...]] = field(default_factory=dict)
+    # Hechos pasados con fecha, para medir qué instrumentos reaccionan (`run estudio`).
+    known_events: Tuple[Tuple[str, str], ...] = ()
     default_credibility: float = 0.55
     benchmark: str = "SPY"
     alert_min: float = 40.0

@@ -127,12 +127,12 @@ Cuánto importa la zona según el alcance del evento. Las que no salen usan 0.03
 
 ## Instrumentos seguidos
 
-| Ticker | Nombre | Tesis | Paper trading |
-|---|---|---|---|
-| CPER | United States Copper Index Fund | Sigue futuros de cobre: exposición directa | sí |
-| COPX | Global X Copper Miners | Mineras de cobre; apalancadas al precio | sí |
-| FCX | Freeport-McMoRan | Gran productor (Indonesia, EE. UU., Sudamérica) | sí |
-| SCCO | Southern Copper | Productor en Perú y México | sí |
+| Ticker | Nombre | Tesis | Vínculo | Paper trading |
+|---|---|---|---|---|
+| CPER | United States Copper Index Fund | Sigue futuros de cobre: exposición directa | 0.9 | sí |
+| COPX | Global X Copper Miners | Mineras de cobre; apalancadas al precio | 0.8 | sí |
+| FCX | Freeport-McMoRan | Gran productor; pierde si la mina parada es suya | 0.4 | sí |
+| SCCO | Southern Copper | Productor en Perú y México | 0.5 | sí |
 
 ## Fuentes RSS y búsquedas
 

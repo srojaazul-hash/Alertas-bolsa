@@ -57,10 +57,19 @@ COPPER_RULES = (
 )
 
 INSTRUMENTS = (
-    Instrument("CPER", "United States Copper Index Fund", 1, "Sigue futuros de cobre: exposición directa"),
-    Instrument("COPX", "Global X Copper Miners", 1, "Mineras de cobre; apalancadas al precio"),
-    Instrument("FCX", "Freeport-McMoRan", 1, "Gran productor (Indonesia, EE. UU., Sudamérica)"),
-    Instrument("SCCO", "Southern Copper", 1, "Productor en Perú y México"),
+    Instrument("CPER", "United States Copper Index Fund", 1, "Sigue futuros de cobre: exposición directa", fit=0.9),
+    Instrument("COPX", "Global X Copper Miners", 1, "Mineras de cobre; apalancadas al precio", fit=0.8),
+    Instrument("FCX", "Freeport-McMoRan", 1, "Gran productor; pierde si la mina parada es suya",
+               fit=0.4),
+    Instrument("SCCO", "Southern Copper", 1, "Productor en Perú y México", fit=0.5),
+)
+
+KNOWN_EVENTS = (
+    ("2025-08-01", "Accidente mortal en El Teniente (Codelco)"),
+    ("2025-09-24", "Freeport declara fuerza mayor en Grasberg"),
+    ("2026-08-06", "La RDC prohíbe exportar concentrados"),
+    ("2026-09-24", "BHP para Escondida tras un accidente mortal"),
+    ("2026-12-19", "Chile suspende Los Bronces"),
 )
 
 QUERIES = {
@@ -91,6 +100,7 @@ COPPER_CONFIG = AssetConfig(
     relevance_floor=RELEVANCE_FLOOR,
     credibility=CREDIBILITY,
     instruments=INSTRUMENTS,
+    known_events=KNOWN_EVENTS,
     sources=FEEDS + search_feeds("copper", {
         "en": ("copper mine strike OR halt OR suspends", "copper export ban OR quota OR force majeure",
                "copper smelter shutdown OR cuts"),

@@ -46,8 +46,8 @@ def render(cfg: AssetConfig) -> str:
             patterns.append(f"{_terms(r.near[0])} **~** {_terms(r.near[1])} ({r.near[2]})")
         out.append(f"| `{r.category}` | {r.strength:.1f} | {'aprieta' if r.direction > 0 else 'alivia'} "
                    f"| {needs} | {' · '.join(patterns)} |")
-    out += ["", "## Instrumentos seguidos", "", "| Ticker | Nombre | Tesis | Paper trading |", "|---|---|---|---|"]
-    out += [f"| {i.ticker} | {i.name} | {i.thesis} | {'sí' if i.tradable else 'no'} |" for i in cfg.instruments]
+    out += ["", "## Instrumentos seguidos", "", "| Ticker | Nombre | Tesis | Vínculo | Paper trading |", "|---|---|---|---|---|"]
+    out += [f"| {i.ticker} | {i.name} | {i.thesis} | {i.fit:.1f} | {'sí' if i.tradable else 'no'} |" for i in cfg.instruments]
     out += ["", "## Fuentes RSS y búsquedas", "", ", ".join(f"`{s.name}`" for s in cfg.sources), ""]
     return "\n".join(out)
 

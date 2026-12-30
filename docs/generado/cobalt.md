@@ -125,13 +125,14 @@ Cuánto importa la zona según el alcance del evento. Las que no salen usan 0.03
 
 ## Instrumentos seguidos
 
-| Ticker | Nombre | Tesis | Paper trading |
-|---|---|---|---|
-| ELBM | Electra Battery Materials | Refinería de cobalto en Canadá, fuera de la RDC | sí |
-| VALE | Vale | Níquel y cobalto fuera de la RDC; exposición diluida | sí |
-| REMX | VanEck Rare Earth & Strategic Metals | Cesta de metales críticos | sí |
-| LIT | Global X Lithium & Battery Tech | Cadena de baterías; signo discutible | sí |
-| GLNCY | Glencore (ADR) | Gran productor, pero con minas dentro de la RDC | no |
+| Ticker | Nombre | Tesis | Vínculo | Paper trading |
+|---|---|---|---|---|
+| ELBM | Electra Battery Materials | Refinería de cobalto en Canadá, fuera de la RDC | 0.6 | sí |
+| VALE | Vale | Níquel y cobalto fuera de la RDC; exposición diluida | 0.3 | sí |
+| REMX | VanEck Rare Earth & Strategic Metals | Cesta de metales críticos | 0.5 | sí |
+| LIT | Global X Lithium & Battery Tech | Cadena de baterías; signo discutible | 0.2 | sí |
+| GLNCY | Glencore (ADR) | Gran productor, pero con minas dentro de la RDC | 0.3 | no |
+| 603799.SS | Zhejiang Huayou Cobalt (Shanghái) | Refinador chino; no se puede operar en Alpaca | 0.7 | no |
 
 ## Fuentes RSS y búsquedas
 

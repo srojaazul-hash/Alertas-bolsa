@@ -7,6 +7,7 @@
   evaluar [json]   precisión y recall sobre lo etiquetado
   simular [json]   qué alertas habría dado el modelo actual con las noticias guardadas
   informe          panel HTML con eventos, operaciones y métricas
+  estudio          reacción del mercado a hechos conocidos (docs/estudio_eventos.md)
   docs             regenera docs/generado/*.md desde el código
   correo-prueba    envía un correo de prueba
 """
@@ -137,6 +138,17 @@ def cmd_informe(settings, args):
     return 0
 
 
+def cmd_estudio(settings, args):
+    from framework import prices
+    from framework.pipeline import workers
+    from framework.report import write_study
+    from framework.sources import make_session
+    store = Store(settings.db_path)
+    prices.update(store, make_session(), prices.tickers_of(ASSETS), workers(settings))
+    print(f"Escrito {write_study(store, ASSETS, REPO / 'docs' / 'estudio_eventos.md')}")
+    return 0
+
+
 def cmd_docs(settings, args):
     for path in write_docs(ASSETS, REPO / "docs" / "generado"):
         print(f"Escrito {path}")
@@ -152,7 +164,7 @@ def cmd_correo_prueba(settings, args):
 
 COMMANDS = {"ciclo": cmd_ciclo, "estado": cmd_estado, "etiquetar": cmd_etiquetar,
             "evaluar": cmd_evaluar, "simular": cmd_simular, "informe": cmd_informe,
-            "docs": cmd_docs, "correo-prueba": cmd_correo_prueba}
+            "estudio": cmd_estudio, "docs": cmd_docs, "correo-prueba": cmd_correo_prueba}
 
 
 def main(argv=None) -> int:

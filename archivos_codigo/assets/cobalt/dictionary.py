@@ -53,16 +53,25 @@ COBALT_RULES = (
         "bateria lfp", "solid state batter*")),
 )
 
-# Ninguno cotiza el cobalto puro. Son hipótesis: `python -m run informe` mide cuáles
-# reaccionan de verdad a los eventos.
+# Ninguno cotiza el cobalto puro. `fit` es juicio, no estadística: con los cuatro vetos
+# conocidos ninguno se separa claramente de su ruido (`docs/estudio_eventos.md`).
 INSTRUMENTS = (
     Instrument("ELBM", "Electra Battery Materials", 1,
-               "Refinería de cobalto en Canadá, fuera de la RDC"),
-    Instrument("VALE", "Vale", 1, "Níquel y cobalto fuera de la RDC; exposición diluida"),
-    Instrument("REMX", "VanEck Rare Earth & Strategic Metals", 1, "Cesta de metales críticos"),
-    Instrument("LIT", "Global X Lithium & Battery Tech", 1, "Cadena de baterías; signo discutible"),
+               "Refinería de cobalto en Canadá, fuera de la RDC", fit=0.6),
+    Instrument("VALE", "Vale", 1, "Níquel y cobalto fuera de la RDC; exposición diluida", fit=0.3),
+    Instrument("REMX", "VanEck Rare Earth & Strategic Metals", 1, "Cesta de metales críticos", fit=0.5),
+    Instrument("LIT", "Global X Lithium & Battery Tech", 1, "Cadena de baterías; signo discutible", fit=0.2),
     Instrument("GLNCY", "Glencore (ADR)", 1, "Gran productor, pero con minas dentro de la RDC",
-               tradable=False),
+               fit=0.3, tradable=False),
+    Instrument("603799.SS", "Zhejiang Huayou Cobalt (Shanghái)", 1,
+               "Refinador chino; no se puede operar en Alpaca", fit=0.7, tradable=False),
+)
+
+KNOWN_EVENTS = (
+    ("2025-02-24", "La RDC suspende la exportación cuatro meses"),
+    ("2025-06-21", "Prorroga la suspensión tres meses"),
+    ("2025-09-21", "Sustituye el veto por cuotas"),
+    ("2026-11-23", "Anuncia una nueva suspensión desde el 30 de noviembre"),
 )
 
 QUERIES = {
@@ -93,6 +102,7 @@ COBALT_CONFIG = AssetConfig(
     relevance_floor=RELEVANCE_FLOOR,
     credibility=CREDIBILITY,
     instruments=INSTRUMENTS,
+    known_events=KNOWN_EVENTS,
     sources=FEEDS + search_feeds("cobalt", {
         "en": ("cobalt congo export", "cobalt mine OR refinery halt OR strike OR attack",
                "kolwezi OR lualaba OR kasumbalesa"),
