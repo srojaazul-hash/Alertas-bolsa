@@ -18,6 +18,8 @@ FAR_ZONE_FACTOR = 0.6   # la zona sale del resto del artículo, no de cerca
 REL_TITLE, REL_NEAR, REL_DOC = 1.0, 0.9, 0.6
 REL_WEAK_NEAR, REL_WEAK_DOC, REL_NONE = 0.5, 0.4, 0.2
 
+LEAD_WORDS = 60
+PROM_TITLE, PROM_LEAD, PROM_BODY = 1.0, 0.85, 0.5
 MOD_FACT, MOD_THREAT, MOD_NEGATED = 1.0, 0.6, 0.2
 
 # --- Pistas alrededor de la frase detectada -------------------------------
@@ -132,19 +134,27 @@ class Detector:
             return None
 
         relevance, anchored = self._relevance(word, in_title, strong, weak)
+        if rule.needs_strong and relevance < REL_NEAR:
+            return None
         floor = self.cfg.relevance_floor.get((category.family, zone), 0.0)
         if rule.needs_anchor and not anchored and floor < REL_WEAK_NEAR:
             return None
         relevance = max(relevance, floor)
 
         direction, modality = self._cues(doc, rule, m)
-        severity = 100 * category.impact * rule.strength * exposure * relevance * modality
+        if in_title:
+            prominence = PROM_TITLE
+        else:
+            lead_end = doc.word_index(doc.title_end) + LEAD_WORDS
+            prominence = PROM_LEAD if word <= lead_end else PROM_BODY
+        severity = (100 * category.impact * rule.strength * exposure * relevance
+                    * prominence * modality)
         if severity < 1:
             return None
         return Signal(category=rule.category, zone=zone, direction=direction,
                       severity=round(severity, 1), matched=m.group()[:80],
                       impact=category.impact, strength=rule.strength, exposure=round(exposure, 3),
-                      relevance=relevance, modality=modality)
+                      relevance=relevance, prominence=prominence, modality=modality)
 
     def _locate(self, family, word, in_title, zones, anchor_in_title):
         """Zona del evento y su exposición. Ver §3.1."""

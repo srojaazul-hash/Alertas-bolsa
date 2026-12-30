@@ -10,21 +10,32 @@ from framework.models import Source
 
 FEEDS = (
     # Minería
-    Source("northern_miner", "https://www.northernminer.com/feed/", full_text=True),
+    Source("northern_miner", "https://www.northernminer.com/feed/"),
     Source("international_mining", "https://im-mining.com/feed/"),
     Source("mining_technology", "https://www.mining-technology.com/feed/"),
     Source("australian_mining", "https://www.australianmining.com.au/feed/"),
     Source("resource_world", "https://resourceworld.com/feed/"),
-    Source("cobalt_institute", "https://www.cobaltinstitute.org/category/news/feed/", full_text=True),
+    Source("mining_weekly", "https://www.miningweekly.com/page/home/feed"),
+    Source("mining_and_business", "https://miningandbusiness.com/feed/", lang="fr"),
+    Source("copper_worldwide", "https://copperworldwide.com/feed/"),
+    Source("rumbo_minero", "https://www.rumbominero.com/feed/", lang="es"),
+    Source("mineria_chilena", "https://www.mch.cl/feed/", lang="es"),
     # África
-    Source("africanews", "https://www.africanews.com/feed/", full_text=True),
-    Source("rfi_english", "https://www.rfi.fr/en/rss", full_text=True),
-    Source("rfi_afrique", "https://www.rfi.fr/fr/afrique/rss", lang="fr", full_text=True),
+    Source("africanews", "https://www.africanews.com/feed/"),
+    Source("rfi_english", "https://www.rfi.fr/en/rss"),
+    Source("rfi_afrique", "https://www.rfi.fr/fr/afrique/rss", lang="fr"),
     Source("allafrica", "https://allafrica.com/tools/headlines/rdf/latest/headlines.rdf"),
     Source("bbc_africa", "https://feeds.bbci.co.uk/news/world/africa/rss.xml"),
     Source("club_of_mozambique", "https://clubofmozambique.com/feed/"),
     Source("lusaka_times", "https://www.lusakatimes.com/feed/"),
     Source("reliefweb", "https://reliefweb.int/updates/rss.xml?country=cod"),
+    Source("actualite", "https://actualite.cd/rss.xml", lang="fr"),
+    Source("radio_okapi", "https://www.radiookapi.net/feed", lang="fr"),
+    Source("deskeco", "https://deskeco.com/rss.xml", lang="fr"),
+    Source("zambia_monitor", "https://www.zambiamonitor.com/feed/"),
+    # Logística portuaria
+    Source("splash247", "https://splash247.com/feed/"),
+    Source("loadstar", "https://theloadstar.com/feed/"),
     # Asia
     Source("antara", "https://en.antaranews.com/rss/business-investment.xml"),
     Source("mongabay", "https://news.mongabay.com/feed/"),

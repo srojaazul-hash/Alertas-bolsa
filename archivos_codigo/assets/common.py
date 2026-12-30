@@ -112,7 +112,8 @@ ZONES = (
 # "Republic of Congo" / Brazzaville es otro país y no tiene cobalto ni cobre relevantes.
 # La nacionalidad de la empresa tampoco es la zona: "Canadian company suspends
 # Pakistan mine" ocurre en Pakistán.
-ZONE_EXCLUSIONS = ("congo-brazzaville", "congo brazzaville", "panama canal") + tuple(
+ZONE_EXCLUSIONS = ("african union", "european union", "union africaine", "union europeenne",
+                   "congo-brazzaville", "congo brazzaville", "panama canal") + tuple(
     f"{who} {what}"
     for who in ("canadian", "chinese", "australian", "south african", "u.s.", "indonesian", "chinois")
     for what in ("company", "companies", "firm", "firms", "miner", "miners", "giant", "operator*",
@@ -139,8 +140,8 @@ _EXPORTS_PLURAL = ("exports", "shipments", "exporting", "exportations", "exporta
 _RESUME = ("resum*", "restart*", "reopen*", "allow*", "authori*", "reanud*", "reprend*", "reprise",
            "retom*", "autoris*", "autoriz*")
 _HALT = ("halt", "halts", "halted", "halting", "suspend*", "suspension", "shut", "shuts", "shutdown",
-         "shutter*", "idle", "idled", "idles", "idling", "clos*", "paus*", "force majeure", "stoppage",
-         "production stopped", "arret", "arrete*", "ferme*", "fermeture", "paraliz*", "cierre",
+         "shutter*", "idle", "idled", "idles", "idling", "close", "closes", "closed", "closure*", "paus*", "force majeure", "stoppage",
+         "production stopped", "arret", "arrete*", "ferme", "fermee", "fermees", "ferment", "fermeture", "paraliz*", "cierre",
          "cierra", "detien*", "paralis*", "encerr*")
 _MINE = ("mine", "mines", "mining", "smelter", "smelters", "smelting", "refinery", "refineries",
          "refining", "plant", "plants", "operations", "output", "production", "processing", "concentrator",
@@ -219,7 +220,7 @@ RULES = (
     Rule("GEO-COUP", 1.0, terms=(
         "military takeover", "government overthrown", "coup d'etat", "military coup", "coup attempt",
         "prise de pouvoir militaire", "golpe de estado", "golpe militar", "coup plot")),
-    Rule("GEO-SANCTION", 0.9, needs_anchor=True, terms=(
+    Rule("GEO-SANCTION", 0.9, needs_strong=True, terms=(
         "sanctions", "trade embargo", "asset freeze", "sanctions commerciales", "embargo comercial",
         "sancoes comerciais")),
     Rule("GEO-CONFLICT", 1.0, near=(_ARMED, _ATTACK, 6)),
@@ -250,7 +251,7 @@ RULES = (
         ("cut", "cuts", "cutting", "lower*", "reduc*", "slash*", "trim*", "recort*", "scal* back",
          "curtail*"),
         ("output", "production", "guidance", "produccion", "operations", "mining"), 4)),
-    Rule("DEM-SURGE", 0.9, needs_anchor=True, terms=(
+    Rule("DEM-SURGE", 0.9, needs_strong=True, terms=(
         "supply shock", "supply crunch", "supply squeeze", "supply deficit", "tightening supply",
         "tight supply", "supply shortage*")),
     Rule("OPS-HALT", 0.9, needs_anchor=True, direction=-1, near=(
@@ -323,7 +324,8 @@ CREDIBILITY = {
     "fastmarkets": 0.95, "s_p_global": 0.95, "argus_media": 0.95, "benchmark_source": 0.90,
     "mining": 0.90, "mining_weekly": 0.90, "northern_miner": 0.85, "mining_technology": 0.85,
     "miningmx": 0.85, "australian_mining": 0.80, "international_mining": 0.80,
-    "cobalt_institute": 0.90, "bnamericas": 0.85, "metal_tech_news": 0.75, "resource_world": 0.70,
+    "mining_and_business": 0.75, "copper_worldwide": 0.75, "rumbo_minero": 0.75,
+    "mineria_chilena": 0.80, "deskeco": 0.70, "cobalt_institute": 0.90, "bnamericas": 0.85, "metal_tech_news": 0.75, "resource_world": 0.70,
     "investing_news_network": 0.65, "shanghai_metals_market": 0.80,
     # África
     "rfi": 0.85, "rfi_afrique": 0.85, "rfi_english": 0.85, "allafrica": 0.75, "jeune_afrique": 0.85,

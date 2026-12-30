@@ -146,7 +146,7 @@ class Store:
 
     def add_signal(self, article_id: int, asset: str, signal, event_id, when=None) -> int:
         detail = {k: getattr(signal, k) for k in
-                  ("matched", "impact", "strength", "exposure", "relevance", "modality")}
+                  ("matched", "impact", "strength", "exposure", "relevance", "prominence", "modality")}
         return self.insert("signals", article_id=article_id, asset=asset, category=signal.category,
                            zone=signal.zone, direction=signal.direction, severity=signal.severity,
                            detail=json.dumps(detail, ensure_ascii=False), engine=signal.engine,

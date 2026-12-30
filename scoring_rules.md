@@ -38,7 +38,7 @@ artículo ─▶ señales (reglas) ─▶ señal principal ─▶ evento persist
 ## 3. Severidad de una señal (0–100)
 
 ```
-severidad = 100 × impacto × fuerza × exposición × relevancia × modalidad
+severidad = 100 × impacto × fuerza × exposición × relevancia × prominencia × modalidad
 ```
 
 | Factor | Rango | Pregunta que responde |
@@ -47,6 +47,7 @@ severidad = 100 × impacto × fuerza × exposición × relevancia × modalidad
 | `fuerza` | 0–1 | ¿Es inequívoca la frase que ha disparado la regla? |
 | `exposición` | 0–1 | ¿Cuánto importa **esta zona para este tipo de evento**? |
 | `relevancia` | 0–1 | ¿Habla el artículo del mineral? |
+| `prominencia` | 0–1 | ¿Es la noticia o una mención de pasada? |
 | `modalidad` | 0–1 | ¿Es un hecho, una amenaza o una negación? |
 
 Cada factor es interpretable por separado, así que una severidad rara se puede explicar.
@@ -78,6 +79,15 @@ de severidad pero **sigue registrado** como evento en observación.
 Las zonas físicamente críticas tienen un **mínimo** de relevancia: una huelga en Kolwezi importa
 aunque el artículo no diga "cobalto". Las reglas genéricas (`strike`, `protests`, `flooding`)
 exigen mención cercana o zona crítica.
+
+Algunas reglas (precio, sanciones, demanda) exigen el **mineral mismo** cerca: "prices surge" con
+un "mining" en el texto no dice nada del cobalto.
+
+### 3.2 bis Prominencia
+
+Titular 1,0 · primeras 60 palabras del cuerpo 0,85 · resto 0,5. Un análisis sobre Glencore que
+recuerda el veto en el párrafo doce es un eco, no la noticia. Añadido tras el primer ciclo real
+(2026-12-30), donde estos ecos puntuaban 100.
 
 ### 3.3 Dirección
 

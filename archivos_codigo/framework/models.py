@@ -33,7 +33,8 @@ class Rule:
     terms: Tuple[str, ...] = ()
     near: Optional[Tuple[Tuple[str, ...], Tuple[str, ...], int]] = None
     direction: int = 1          # +1 aprieta la oferta, -1 la relaja
-    needs_anchor: bool = False
+    needs_anchor: bool = False  # mineral o término del sector cerca, o zona crítica
+    needs_strong: bool = False  # el mineral mismo cerca, sin excepción por zona
     not_followed_by: Tuple[str, ...] = ()
 
 
@@ -62,7 +63,6 @@ class Source:
     url: str
     kind: str = "rss"           # rss | aggregator (feed de búsqueda con varios medios)
     lang: str = "en"
-    full_text: bool = False     # descargar siempre la página completa
 
 
 @dataclass
@@ -114,10 +114,11 @@ class Signal:
     strength: float
     exposure: float
     relevance: float
+    prominence: float
     modality: float
     engine: str = "reglas"
 
     def explain(self) -> str:
         return (f"{self.severity:.0f} = 100 × impacto {self.impact:.2f} × fuerza {self.strength:.2f}"
                 f" × exposición {self.exposure:.2f} × relevancia {self.relevance:.2f}"
-                f" × modalidad {self.modality:.2f}")
+                f" × prominencia {self.prominence:.2f} × modalidad {self.modality:.2f}")

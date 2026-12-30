@@ -1,573 +1,225 @@
-"""framework.sources — Fetchers genéricos (RSS, scraping, ACLED, NewsAPI, GNews).
+"""framework.sources — Descarga de noticias: RSS, NewsAPI y GNews.
 
-Cada fetcher recibe la `requests.Session` y los descriptores de fuente desde
-el asset orquestador. El framework no construye sus propios headers ni claves.
+Todo sale con la misma forma (`Item`). El nombre del medio se normaliza con
+`canonical` para que "Reuters" cuente como la misma fuente llegue por donde llegue.
 """
 
 import logging
+import re
 import time
-from datetime import datetime, timezone, timedelta
-from typing import Optional
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional
+from urllib.parse import urlsplit
 
 import feedparser
 import requests
 from bs4 import BeautifulSoup
-from dateutil import parser as dateutil_parser
+from dateutil import parser as dateparser
 
-from framework.state import (
-    is_source_degraded,
-    is_url_processed,
-    update_source_health,
-)
+from framework.models import Source
+from framework.text import normalize
 
 log = logging.getLogger("framework.sources")
 
+MAX_AGE_HOURS = 48
+MAX_BODY = 8000
+_TIMEOUT = 20
+_MIN_PARAGRAPH_CHARS = 300
+# Pausa entre peticiones al mismo servidor. Google News responde 429 si se le piden
+# varias seguidas; GNews limita por segundo.
+HOST_PAUSE = {"news.google.com": 4.0, "gnews.io": 2.0}
+DEFAULT_PAUSE = 1.0
 
-# ---------------------------------------------------------------------------
-# Session
-# ---------------------------------------------------------------------------
 
-def make_session(bot_email: str) -> requests.Session:
-    """Construye una `requests.Session` con headers educados (User-Agent identifica al bot)."""
-    headers = {
-        "User-Agent": f"CommoditySupplyMonitor/1.0 (research bot; contact: {bot_email})",
-        "Accept": "application/rss+xml, application/xml, text/xml, */*",
-        "Accept-Language": "en-US,en;q=0.9,fr;q=0.8,pt;q=0.7,es;q=0.6",
-        "Accept-Encoding": "gzip, deflate",
-        "Connection": "close",
-    }
+class SourceError(Exception):
+    pass
+
+
+@dataclass
+class Item:
+    url: str
+    title: str
+    body: str
+    source: str             # medio que firma (canónico)
+    feed: str               # por dónde ha llegado
+    published: datetime
+    has_page: bool = True   # False: la URL es una redirección que no da el artículo
+
+
+_SUFFIX = re.compile(r"\.(com|net|org|cd|info|news|fr|cl|co\.uk|co\.za|co|us|io)$")
+
+
+def canonical(name: str) -> str:
+    """"The Guardian" → guardian · "Mining.com" → mining · "S&P Global" → s_p_global"""
+    text = _SUFFIX.sub("", normalize(name))
+    text = re.sub(r"^(the|www\.)\s*", "", text)
+    return "_".join(re.findall(r"[a-z0-9]+", text)) or "desconocido"
+
+
+def make_session(contact: str = "") -> requests.Session:
     session = requests.Session()
-    session.headers.update(headers)
+    suffix = f"; contact: {contact}" if contact else ""
+    session.headers.update({
+        "User-Agent": f"CommoditySupplyMonitor/2.0 (research bot{suffix})",
+        "Accept": "application/rss+xml, application/xml, text/xml, text/html, */*",
+        "Accept-Language": "en,fr;q=0.8,es;q=0.7",
+    })
     return session
 
 
-# ---------------------------------------------------------------------------
-# Low-level URL fetch
-# ---------------------------------------------------------------------------
+def extract_article_text(html: str, max_chars: int = MAX_BODY) -> str:
+    """Cuerpo del artículo, solo de los <p>.
 
-def fetch_url(session: requests.Session, url: str, timeout: int = 15) -> Optional[str]:
+    Nunca `get_text()` de la página entera: africanews ponía "DRC Ebola outbreak" en
+    la barra lateral de todas sus páginas y todo artículo heredaba la zona RDC
+    (2026-10-15). Solo se usa la página completa si apenas hay párrafos.
+    """
+    soup = BeautifulSoup(html, "lxml")
+    for tag in soup(["script", "style", "nav", "footer", "header", "aside", "form"]):
+        tag.decompose()
+    text = " ".join(p.get_text(" ", strip=True) for p in soup.find_all("p"))
+    if len(text) < _MIN_PARAGRAPH_CHARS:
+        text = soup.get_text(" ", strip=True)
+    return text[:max_chars]
+
+
+def run_by_host(jobs: list, workers: int = 1) -> list:
+    """Ejecuta [(host, función)] y devuelve [(resultado, error)] en el mismo orden.
+
+    Nunca hay dos peticiones a la vez al mismo servidor. En la VM (1 GB, CPU
+    compartida) se usa un solo hilo; `ALERT_WORKERS` permite más en otra máquina.
+    """
+    groups = {}
+    for i, (host, job) in enumerate(jobs):
+        groups.setdefault(host, []).append((i, job))
+    results = [None] * len(jobs)
+
+    def work(host):
+        for n, (i, job) in enumerate(groups[host]):
+            if n:
+                time.sleep(HOST_PAUSE.get(host, DEFAULT_PAUSE))
+            try:
+                results[i] = (job(), None)
+            except Exception as exc:
+                results[i] = (None, exc)
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        list(pool.map(work, groups))
+    return results
+
+
+def fetch_page(session, url: str) -> Optional[str]:
+    """Texto de la página, o None. Un fallo aquí no es grave: queda el resumen."""
     try:
-        resp = session.get(url, timeout=timeout, allow_redirects=True)
+        resp = session.get(url, timeout=_TIMEOUT)
         resp.raise_for_status()
-        return resp.text
+        if "html" not in resp.headers.get("Content-Type", "html"):
+            return None
+        return extract_article_text(resp.text)
     except Exception as exc:
-        log.debug("fetch_url error %s: %s", url, exc)
+        log.debug("página no descargada %s: %s", url, exc)
         return None
 
 
-# Mínimo de caracteres en <p> para fiarse de la extracción por párrafos.
-# Por debajo, la página probablemente no usa <p> para el cuerpo y caemos
-# al texto completo de la página.
-_MIN_PARAGRAPH_CHARS = 300
+def _fresh(published: datetime) -> bool:
+    return datetime.now(timezone.utc) - published <= timedelta(hours=MAX_AGE_HOURS)
 
 
-def extract_article_text(html: str, max_chars: int = 8000) -> str:
-    """
-    Extrae el cuerpo de un artículo a partir de su HTML, solo de los <p>.
-
-    Por qué no `soup.get_text()` de la página entera: las páginas incluyen
-    listas de "relacionadas"/"más vistas" que se colaban como si fueran
-    contenido del artículo. Caso confirmado (2026-10-15): africanews mete una
-    lista de vídeos ("NEWS 01:12 DRC Ebola outbreak passes 9,000 cases...")
-    en todas sus páginas → todo artículo heredaba "DRC" (GEO-01, peso 1.80) y
-    keywords ajenos como "flash flood". Medido: la lista desaparece al extraer
-    solo <p> y el cuerpo se conserva (rfi/allafrica ~90%, oilprice pierde solo
-    menús de precios).
-
-    Fallback a la página completa si los <p> suman menos de
-    `_MIN_PARAGRAPH_CHARS` (sitios que no maquetan el cuerpo con <p>).
-    """
-    soup = BeautifulSoup(html, "lxml")
-    for tag in soup(["script", "style", "nav", "footer", "header", "aside"]):
-        tag.decompose()
-    paragraphs = " ".join(p.get_text(" ", strip=True) for p in soup.find_all("p"))
-    if len(paragraphs) >= _MIN_PARAGRAPH_CHARS:
-        return paragraphs[:max_chars]
-    return soup.get_text(separator=" ", strip=True)[:max_chars]
+def _plain(html: str) -> str:
+    return BeautifulSoup(html or "", "lxml").get_text(" ", strip=True)[:MAX_BODY]
 
 
-# ---------------------------------------------------------------------------
-# RSS
-# ---------------------------------------------------------------------------
-
-def fetch_rss(source: dict, state: dict, session: requests.Session) -> list:
-    """
-    Fetches and parses an RSS feed. Returns list of article dicts:
-        {url, title, body, pub_date, source_name}
-
-    `source` debe tener: name, url, lang, full_text, timeout, rate_limit (opt).
-    """
-    name = source["name"]
-    if is_source_degraded(state, name):
-        log.debug("Saltando fuente DEGRADED: %s", name)
-        return []
-
-    try:
-        feed = feedparser.parse(
-            source["url"],
-            request_headers=session.headers,
-            agent=session.headers.get("User-Agent", ""),
-        )
-        if feed.bozo and not feed.entries:
-            raise ValueError(f"bozo feed, sin entradas: {feed.bozo_exception}")
-
-        articles = []
-        for entry in feed.entries:
-            url = getattr(entry, "link", "") or ""
-            title = getattr(entry, "title", "") or ""
-            summary = getattr(entry, "summary", "") or ""
-
-            pub_date = None
-            for date_attr in ("published_parsed", "updated_parsed", "created_parsed"):
-                tp = getattr(entry, date_attr, None)
-                if tp:
-                    pub_date = datetime(*tp[:6], tzinfo=timezone.utc)
-                    break
-            if pub_date is None:
-                pub_date = datetime.now(timezone.utc)
-
-            # Full-text opcional: solo si la fuente lo marca y la URL no se procesó antes
-            body = summary
-            if source.get("full_text") and url and not is_url_processed(state, url):
-                time.sleep(1)
-                full = fetch_url(session, url, timeout=source.get("timeout", 15))
-                if full:
-                    body = extract_article_text(full)
-
-            # Filtro de edad: descartar artículos con más de 48h
-            age_hours_dl = (datetime.now(timezone.utc) - pub_date).total_seconds() / 3600
-            if age_hours_dl > 48:
-                continue
-
-            articles.append({
-                "url": url,
-                "title": title,
-                "body": body,
-                "pub_date": pub_date,
-                "source_name": name,
-            })
-
-        update_source_health(state, name, True)
-        log.info("RSS OK: %s — %d entradas", name, len(articles))
-        return articles
-
-    except Exception as exc:
-        log.warning("RSS FAIL: %s — %s", name, exc)
-        update_source_health(state, name, False)
-        return []
+def _entry_date(entry) -> Optional[datetime]:
+    for field in ("published_parsed", "updated_parsed", "created_parsed"):
+        value = entry.get(field)
+        if value:
+            return datetime(*value[:6], tzinfo=timezone.utc)
+    return None
 
 
-# ---------------------------------------------------------------------------
-# Scraping (portales sin RSS)
-# ---------------------------------------------------------------------------
-
-def fetch_scraping(source: dict, state: dict, session: requests.Session) -> list:
-    """Scraping simple: extrae texto visible del portal como un único artículo."""
-    name = source["name"]
-    if is_source_degraded(state, name):
-        return []
-    try:
-        html = fetch_url(session, source["url"], timeout=source.get("timeout", 20))
-        if not html:
-            raise ValueError("respuesta vacía")
-        soup = BeautifulSoup(html, "lxml")
-        for tag in soup(["script", "style", "nav", "footer"]):
-            tag.decompose()
-        text = soup.get_text(separator=" ", strip=True)[:6000]
-        update_source_health(state, name, True)
-        log.info("Scraping OK: %s", name)
-        return [{
-            "url": source["url"],
-            "title": f"[{name}] portal scan",
-            "body": text,
-            "pub_date": datetime.now(timezone.utc),
-            "source_name": name,
-        }]
-    except Exception as exc:
-        log.warning("Scraping FAIL: %s — %s", name, exc)
-        update_source_health(state, name, False)
-        return []
+def fetch_rss(session, source: Source) -> List[Item]:
+    resp = session.get(source.url, timeout=_TIMEOUT)
+    resp.raise_for_status()
+    feed = feedparser.parse(resp.content)
+    if not feed.entries and (feed.bozo or source.kind != "aggregator"):
+        # Una búsqueda puede no traer nada; el feed de un medio, no.
+        raise SourceError("feed sin entradas")
+    items = []
+    for entry in feed.entries:
+        title, link = _plain(entry.get("title", "")), entry.get("link", "")
+        published = _entry_date(entry)
+        if not title or not link:
+            continue
+        # Sin fecha no se puede saber si es noticia: se trata como de ahora.
+        published = min(published or datetime.now(timezone.utc), datetime.now(timezone.utc))
+        if not _fresh(published):
+            continue
+        medium, body = source.name, _plain(entry.get("summary", ""))
+        if source.kind == "aggregator":
+            outlet = (entry.get("source") or {}).get("title", "")
+            if outlet:
+                title = title[:-len(outlet) - 3] if title.endswith(f" - {outlet}") else title
+                medium = canonical(outlet)
+            body = ""       # el resumen de Google News solo repite titular y medio
+        items.append(Item(link, title, body, medium, source.name, published,
+                          has_page=source.kind != "aggregator"))
+    return items
 
 
-# ---------------------------------------------------------------------------
-# ACLED
-# ---------------------------------------------------------------------------
-
-def fetch_acled(
-    state: dict,
-    session: requests.Session,
-    acled_key: str,
-    acled_email: str,
-    countries: str = "Democratic Republic of Congo|Zambia|Tanzania|Mozambique|South Africa",
-    region: str = "1",
-    event_type: str = "Battles|Explosions/Remote violence|Violence against civilians",
-    limit: int = 50,
-) -> list:
-    """
-    Fetches ACLED conflict data. Genérico — el asset elige países y tipos.
-
-    Defaults preservan el comportamiento histórico de cobalto (DRC + corredor).
-    """
-    if not acled_key or not acled_email:
-        log.debug("ACLED: sin credenciales configuradas, saltando")
-        return []
-    if is_source_degraded(state, "acled"):
-        return []
-    try:
-        params = {
-            "key": acled_key,
-            "email": acled_email,
-            "region": region,
-            "event_type": event_type,
-            "country": countries,
-            "limit": str(limit),
-            "fields": "event_date|event_type|actor1|location|latitude|longitude|notes|source",
-        }
-        resp = session.get(
-            "https://api.acleddata.com/acled/read",
-            params=params, timeout=20,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        articles = []
-        for row in data.get("data", []):
-            notes = row.get("notes", "") or ""
-            location = row.get("location", "") or ""
-            event_type_row = row.get("event_type", "") or ""
-            actor = row.get("actor1", "") or ""
-            event_date_str = row.get("event_date", "")
-            try:
-                pub_date = dateutil_parser.parse(event_date_str).replace(tzinfo=timezone.utc)
-            except Exception:
-                pub_date = datetime.now(timezone.utc)
-            body = f"{event_type_row} {actor} {location} {notes}"
-            url = f"acled://{row.get('data_id', 'unknown')}"
-            articles.append({
-                "url": url,
-                "title": f"[ACLED] {event_type_row} — {location}",
-                "body": body,
-                "pub_date": pub_date,
-                "source_name": "acled",
-            })
-        update_source_health(state, "acled", True)
-        log.info("ACLED OK — %d eventos", len(articles))
-        return articles
-    except Exception as exc:
-        log.warning("ACLED FAIL: %s", exc)
-        update_source_health(state, "acled", False)
-        return []
-
-
-# ---------------------------------------------------------------------------
-# NewsAPI.org
-# ---------------------------------------------------------------------------
-
-# Endpoint estable de NewsAPI v2 /everything (búsqueda Boolean por keywords).
-_NEWSAPI_ENDPOINT = "https://newsapi.org/v2/everything"
-
-
-def _normalize_source_name(source_raw: str) -> str:
-    """
-    Normaliza el nombre de medio de NewsAPI a un identificador `snake_case`
-    ASCII apto para usar como `source_name` y como key en SOURCE_CREDIBILITY.
-
-    Ejemplos:
-        "Reuters"                    → "reuters"
-        "BBC News"                   → "bbc_news"
-        "South China Morning Post"   → "south_china_morning_post"
-        "Mining.com"                 → "mining_com"
-        ""                           → "newsapi_unknown"
-    """
-    if not source_raw:
-        return "newsapi_unknown"
-    norm = source_raw.lower().strip()
-    # Reemplazar todo carácter no-alfanumérico por underscore, colapsar duplicados
-    norm = "".join(c if c.isalnum() else "_" for c in norm)
-    norm = "_".join(filter(None, norm.split("_")))
-    return norm or "newsapi_unknown"
-
-
-def fetch_news_api(
-    state: dict,
-    session: requests.Session,
-    api_key: str,
-    queries: list,
-    language: str = "en",
-    days_back: int = 2,
-    page_size: int = 100,
-    full_text: bool = False,
-) -> list:
-    """
-    Fetcher para NewsAPI.org (endpoint /v2/everything).
-
-    `queries`: lista de strings de búsqueda Boolean (AND/OR/NOT, "frases literales").
-    Cada query gasta 1 request del cuota del API key.
-
-    `full_text`: si True, tras recibir cada artículo se descarga la URL completa
-    para reemplazar el body con el cuerpo del artículo parseado. Mismo patrón
-    que `fetch_rss` con `full_text=True`. Útil porque el free tier de NewsAPI
-    trunca `content` a ~200ch.
-
-    Free tier (relevante para nuestro uso):
-      - 100 requests/día
-      - artículos con delay de 24h (no real-time)
-      - máximo 100 artículos por response
-      - field `content` truncado a ~200 chars (usamos `description` + `content`)
-
-    Devuelve artículos en el mismo formato que `fetch_rss`. El `source_name`
-    se normaliza a snake_case del medio real (e.g. "reuters", "bbc_news"),
-    permitiendo que el bonus multi-fuente del aggregator funcione correctamente:
-    artículos del mismo evento en Reuters y BBC vía NewsAPI cuentan como 2
-    fuentes distintas.
-
-    Fail-safe: sin api_key, sin queries, o si el endpoint cae → returns [].
-    """
-    if not api_key or not queries:
-        return []
-    if is_source_degraded(state, "newsapi_org"):
-        return []
-
-    from_date = (datetime.now(timezone.utc) - timedelta(days=days_back)).strftime(
-        "%Y-%m-%dT%H:%M:%S"
-    )
-    articles_all: list = []
-    any_success = False
-
-    for query in queries:
+def _api_items(articles: list, feed: str) -> List[Item]:
+    items = []
+    for art in articles or []:
+        url, title = art.get("url") or "", (art.get("title") or "").strip()
+        if not url or not title or title == "[Removed]":
+            continue
         try:
-            resp = session.get(
-                _NEWSAPI_ENDPOINT,
-                params={
-                    "q": query,
-                    "from": from_date,
-                    "language": language,
-                    "sortBy": "publishedAt",
-                    "pageSize": page_size,
-                },
-                headers={"X-Api-Key": api_key},
-                timeout=20,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            if data.get("status") != "ok":
-                log.warning(
-                    "NewsAPI error [q='%s']: %s",
-                    query[:40], data.get("message", "?"),
-                )
-                continue
-
-            arts_this_query = data.get("articles", []) or []
-            for art in arts_this_query:
-                pub_date_str = art.get("publishedAt", "")
-                try:
-                    pub_date = dateutil_parser.parse(pub_date_str)
-                    if pub_date.tzinfo is None:
-                        pub_date = pub_date.replace(tzinfo=timezone.utc)
-                except Exception:
-                    pub_date = datetime.now(timezone.utc)
-
-                # Filtro de edad (consistente con fetch_rss): descartar > 48h
-                age_hours = (datetime.now(timezone.utc) - pub_date).total_seconds() / 3600
-                if age_hours > 48:
-                    continue
-
-                source_raw = (art.get("source") or {}).get("name", "")
-                source_norm = _normalize_source_name(source_raw)
-
-                # NewsAPI free tier corta `content` a 200ch. Combinamos description+content
-                # para tener algo más que solo el título.
-                parts = [p for p in (art.get("description"), art.get("content")) if p]
-                body = " ".join(parts)[:8000]
-
-                url = art.get("url", "") or ""
-
-                # Si `full_text` está activo, descargamos la página completa
-                # para superar el truncado de 200ch del free tier. Mismo patrón
-                # que fetch_rss con full_text=True. Skip si ya está procesada
-                # (segundo run sobre la misma URL no rebajan body más).
-                if full_text and url and not is_url_processed(state, url):
-                    time.sleep(1)  # politeness
-                    full_html = fetch_url(session, url, timeout=20)
-                    if full_html:
-                        try:
-                            full_body = extract_article_text(full_html)
-                            if full_body and len(full_body) > len(body):
-                                body = full_body
-                        except Exception as exc:
-                            log.debug("NewsAPI full_text parse error [%s]: %s", url, exc)
-
-                articles_all.append({
-                    "url": url,
-                    "title": art.get("title", "") or "",
-                    "body": body,
-                    "pub_date": pub_date,
-                    "source_name": source_norm,
-                })
-            any_success = True
-            kept_so_far = len(articles_all)
-            log.info(
-                "NewsAPI OK [q='%s']: %d articulos en respuesta, %d retenidos tras filtro 48h",
-                query[:40], len(arts_this_query), kept_so_far,
-            )
-        except requests.HTTPError as exc:
-            log.warning("NewsAPI HTTP error [q='%s']: %s", query[:40], exc)
-        except Exception as exc:
-            log.warning("NewsAPI FAIL [q='%s']: %s", query[:40], exc)
-
-    if any_success:
-        update_source_health(state, "newsapi_org", True)
-    else:
-        update_source_health(state, "newsapi_org", False)
-
-    return articles_all
+            published = dateparser.parse(art.get("publishedAt", ""))
+            if published.tzinfo is None:
+                published = published.replace(tzinfo=timezone.utc)
+        except (ValueError, OverflowError, TypeError):
+            published = datetime.now(timezone.utc)
+        if not _fresh(published):
+            continue
+        outlet = (art.get("source") or {}).get("name") or urlsplit(url).netloc
+        body = _plain(" ".join(p for p in (art.get("description"), art.get("content")) if p))
+        items.append(Item(url, title, body, canonical(outlet), feed, published))
+    return items
 
 
-# ---------------------------------------------------------------------------
-# GNews.io
-# ---------------------------------------------------------------------------
-
-# Endpoint estable de GNews v4 /search (búsqueda Boolean por keywords).
-# Diferencia clave vs NewsAPI: real-time (sin delay de 24h del free tier).
-_GNEWS_ENDPOINT = "https://gnews.io/api/v4/search"
-
-# Pausa entre queries del mismo run. El free tier de GNews tiene rate limit
-# por minuto/segundo además del límite diario de 100/día. En pruebas reales
-# (2026-05-17) 3 queries consecutivas sin pausa devolvieron HTTP 429 en las
-# queries 2 y 3 — solo la primera pasó. 2s entre queries da margen seguro.
-# NewsAPI no requiere esto (probado empíricamente: 3 queries consecutivas sin
-# pausa funcionan sin 429).
-_GNEWS_INTER_QUERY_SLEEP = 2.0
+def _since(hours=MAX_AGE_HOURS) -> str:
+    return (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def fetch_gnews(
-    state: dict,
-    session: requests.Session,
-    api_key: str,
-    queries: list,
-    language: str = "en",
-    days_back: int = 2,
-    page_size: int = 100,
-    full_text: bool = False,
-) -> list:
-    """
-    Fetcher para GNews.io (endpoint /v4/search).
+def fetch_newsapi(session, key: str, query: str, lang: str) -> List[Item]:
+    """NewsAPI.org. El plan gratuito retrasa los artículos 24 h y sus términos lo
+    limitan a desarrollo: ver `data_sources.md`."""
+    resp = session.get("https://newsapi.org/v2/everything", timeout=_TIMEOUT,
+                       headers={"X-Api-Key": key},
+                       params={"q": query, "language": lang, "from": _since()[:-1],
+                               "sortBy": "publishedAt", "pageSize": 100})
+    data = _json(resp)
+    if data.get("status") != "ok":
+        raise SourceError(str(data.get("message", "respuesta no válida")))
+    return _api_items(data.get("articles"), "newsapi")
 
-    `queries`: lista de strings de búsqueda Boolean (AND/OR/NOT, "frases literales").
-    Sintaxis equivalente a NewsAPI por compatibilidad.
 
-    `full_text`: si True, tras recibir cada artículo se descarga la URL completa
-    para reemplazar el body con el cuerpo del artículo parseado. Mismo patrón
-    que `fetch_news_api` con `full_text=True`. Necesario porque el free tier
-    de GNews trunca `content` a ~250ch.
+def fetch_gnews(session, key: str, query: str, lang: str) -> List[Item]:
+    """GNews.io. El plan gratuito devuelve 10 artículos por petición."""
+    # La clave va en cabecera y no en la URL para que no acabe en un log de errores.
+    resp = session.get("https://gnews.io/api/v4/search", timeout=_TIMEOUT,
+                       headers={"X-Api-Key": key},
+                       params={"q": query, "lang": lang, "from": _since(), "max": 10,
+                               "sortby": "publishedAt"})
+    data = _json(resp)
+    if "articles" not in data:
+        raise SourceError(str(data.get("errors") or data.get("error") or "respuesta no válida"))
+    return _api_items(data["articles"], "gnews")
 
-    Free tier (relevante para nuestro uso):
-      - 100 requests/día
-      - **REAL-TIME** (sin delay de 24h, diferencia principal vs NewsAPI)
-      - máximo 100 artículos por response
-      - field `content` truncado a ~250 chars
 
-    Devuelve artículos en el mismo formato que `fetch_rss` / `fetch_news_api`.
-    El `source_name` se normaliza a snake_case via `_normalize_source_name`,
-    igual que NewsAPI, permitiendo que el bonus multi-fuente del aggregator
-    cuente fuentes independientes correctamente.
-
-    Fail-safe: sin api_key, sin queries, o si el endpoint cae → returns [].
-    """
-    if not api_key or not queries:
-        return []
-    if is_source_degraded(state, "gnews_io"):
-        return []
-
-    from_date = (datetime.now(timezone.utc) - timedelta(days=days_back)).strftime(
-        "%Y-%m-%dT%H:%M:%SZ"
-    )
-    articles_all: list = []
-    any_success = False
-
-    for i, query in enumerate(queries):
-        # Pausa entre queries (no antes de la primera) para no chocar con el
-        # rate limit por minuto/segundo del free tier de GNews. Ver constante.
-        if i > 0:
-            time.sleep(_GNEWS_INTER_QUERY_SLEEP)
-        try:
-            resp = session.get(
-                _GNEWS_ENDPOINT,
-                params={
-                    "q": query,
-                    "from": from_date,
-                    "lang": language,
-                    "max": min(page_size, 100),
-                    "sortby": "publishedAt",
-                    "apikey": api_key,
-                },
-                timeout=20,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-
-            # GNews indica errores en distintos formatos según el caso
-            if isinstance(data, dict) and ("errors" in data or "error" in data):
-                log.warning("GNews error [q='%s']: %s", query[:40], data)
-                continue
-
-            arts_this_query = data.get("articles", []) or []
-            for art in arts_this_query:
-                pub_date_str = art.get("publishedAt", "")
-                try:
-                    pub_date = dateutil_parser.parse(pub_date_str)
-                    if pub_date.tzinfo is None:
-                        pub_date = pub_date.replace(tzinfo=timezone.utc)
-                except Exception:
-                    pub_date = datetime.now(timezone.utc)
-
-                # Filtro de edad consistente con el resto del pipeline
-                age_hours = (datetime.now(timezone.utc) - pub_date).total_seconds() / 3600
-                if age_hours > 48:
-                    continue
-
-                source_raw = (art.get("source") or {}).get("name", "")
-                source_norm = _normalize_source_name(source_raw)
-
-                # GNews free tier corta `content` a ~250ch. description+content combinados
-                parts = [p for p in (art.get("description"), art.get("content")) if p]
-                body = " ".join(parts)[:8000]
-
-                url = art.get("url", "") or ""
-
-                # full_text fetch: idéntico al patrón de fetch_news_api/fetch_rss
-                if full_text and url and not is_url_processed(state, url):
-                    time.sleep(1)  # politeness
-                    full_html = fetch_url(session, url, timeout=20)
-                    if full_html:
-                        try:
-                            full_body = extract_article_text(full_html)
-                            if full_body and len(full_body) > len(body):
-                                body = full_body
-                        except Exception as exc:
-                            log.debug("GNews full_text parse error [%s]: %s", url, exc)
-
-                articles_all.append({
-                    "url": url,
-                    "title": art.get("title", "") or "",
-                    "body": body,
-                    "pub_date": pub_date,
-                    "source_name": source_norm,
-                })
-
-            any_success = True
-            kept_so_far = len(articles_all)
-            log.info(
-                "GNews OK [q='%s']: %d articulos en respuesta, %d retenidos tras filtro 48h",
-                query[:40], len(arts_this_query), kept_so_far,
-            )
-        except requests.HTTPError as exc:
-            log.warning("GNews HTTP error [q='%s']: %s", query[:40], exc)
-        except Exception as exc:
-            log.warning("GNews FAIL [q='%s']: %s", query[:40], exc)
-
-    if any_success:
-        update_source_health(state, "gnews_io", True)
-    else:
-        update_source_health(state, "gnews_io", False)
-
-    return articles_all
+def _json(resp) -> dict:
+    if resp.status_code >= 400:
+        # Sin raise_for_status(): su mensaje incluye la URL completa.
+        raise SourceError(f"HTTP {resp.status_code}")
+    return resp.json()
