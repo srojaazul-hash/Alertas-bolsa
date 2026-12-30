@@ -89,6 +89,9 @@ Titular 1,0 · primeras 60 palabras del cuerpo 0,85 · resto 0,5. Un análisis s
 recuerda el veto en el párrafo doce es un eco, no la noticia. Añadido tras el primer ciclo real
 (2026-12-30), donde estos ecos puntuaban 100.
 
+**El titular manda**: si el titular ya habla de un tipo de evento, el cuerpo no puede dar otra
+versión de lo mismo ("Congo niega que vaya a vetar…" no puntúa como veto por el cuerpo).
+
 ### 3.3 Dirección
 
 Cada señal tiene dirección: **+1** aprieta la oferta, **−1** la relaja. "Levantan el veto" no es
@@ -100,7 +103,8 @@ un veto con menos puntos: es un evento con efecto contrario en el precio.
 
 ### 3.4 Modalidad
 
-Hecho 1,0 · amenaza o condicional ("could", "threatens", "plans to") 0,6 · negado 0,2.
+Hecho 1,0 · amenaza o condicional ("could", "threatens", "plans to") 0,6 · petición ("calls on…",
+"urges") 0,4 · negado 0,2.
 
 ## 4. Eventos
 
@@ -130,8 +134,9 @@ arrastra al evento, y añadir artículos menores no lo infla.
 
 - **Decaimiento**: el score vigente se reduce a la mitad cada N días sin noticias, con N según el
   tipo (un puerto cerrado envejece en días; un veto, en semanas).
-- **Fases**: si llega evidencia contraria y supera el umbral de giro, el evento cambia de fase
-  ("alivio" o "reactivación"). Solo cuenta la evidencia posterior al inicio de la fase.
+- **Fases**: si llega evidencia contraria que supera 55 **y** el 90% del score vigente, el evento
+  cambia de fase ("alivio" o "reactivación"). El segundo requisito evita que noticias mixtas lo
+  hagan oscilar: en la simulación de sep-2025 (veto sustituido por cuotas) giraba 6 veces en 15 días. Solo cuenta la evidencia posterior al inicio de la fase.
 - **Cierre**: cuando el score vigente cae por debajo de 5 y lleva más de 3 días sin noticias.
 
 ## 5. Niveles y alerta

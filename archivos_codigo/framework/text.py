@@ -8,6 +8,7 @@ completa. Los bugs más caros de la v1 (abril-junio 2026) fueron substrings:
 import bisect
 import re
 import unicodedata
+from functools import lru_cache
 
 # Separador entre palabras dentro de una misma frase: cualquier cosa que no sea
 # palabra ni fin de frase. Evita unir "…closed. Mines in…" como si fuera una idea.
@@ -88,6 +89,7 @@ class Document:
                 for m in pattern.finditer(self.text)]
 
 
+@lru_cache(maxsize=4096)
 def token_set(text: str) -> frozenset:
     return frozenset(w for w in re.findall(r"\w+", normalize(text)) if len(w) > 2)
 

@@ -86,8 +86,8 @@ def normalize_url(url: str) -> str:
     if not url:
         return ""
     parts = urlsplit(url.strip())
-    if not parts.netloc:
-        return url.strip().lower()
+    if parts.scheme.lower() not in ("http", "https"):
+        return url.strip()
     host = parts.netloc.lower()
     host = host[4:] if host.startswith("www.") else host
     return f"https://{host}{parts.path.rstrip('/')}"
@@ -156,7 +156,7 @@ class Store:
 
     # Reintentos cada vez más espaciados; nunca se abandona del todo. En la v1 una
     # fuente degradada no se volvía a probar jamás.
-    _COOLDOWN = ((5, 0), (15, 24), (10 ** 9, 72))
+    _COOLDOWN = ((3, 0), (15, 24), (10 ** 9, 72))
 
     def should_try(self, source: str, when=None) -> bool:
         row = self.one("SELECT * FROM health WHERE source=?", source)

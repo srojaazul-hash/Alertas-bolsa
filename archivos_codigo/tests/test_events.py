@@ -99,6 +99,14 @@ class Escenario(unittest.TestCase):
         self.assertEqual(self.run_day(3, ("blog", "Congo could lift cobalt export ban")), [])
         self.assertEqual(self.events()[0]["phase"], 1)
 
+    def test_noticias_mixtas_no_hacen_oscilar(self):
+        # Septiembre de 2025: el veto se sustituye por cuotas y la prensa cuenta las dos cosas.
+        self.run_day(0, ("reuters", "Congo to replace cobalt export ban with quotas"),
+                     ("afp", "Kinshasa ends moratorium on cobalt shipments"))
+        self.assertEqual(self.run_day(1, ("mining", "DRC sets limits on cobalt exports")), [])
+        self.assertEqual(self.run_day(3, ("bloomberg", "Congo sticks to cobalt export quotas")), [])
+        self.assertEqual(self.events()[0]["phase"], -1)
+
     def test_eventos_menores_distintos_no_alertan(self):
         # En la v1, siete noticias de 8 puntos sumaban 32 y disparaban.
         self.assertEqual(self.run_day(

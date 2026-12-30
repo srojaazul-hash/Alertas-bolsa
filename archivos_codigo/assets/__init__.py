@@ -1,6 +1,6 @@
-"""assets — Implementaciones concretas por commodity (cobalt, copper, …).
+"""assets — Minerales vigilados. Añadir uno = escribir su `dictionary.py` y ponerlo aquí."""
 
-Cada subdirectorio expone:
-  - dictionary.py  → datos específicos del asset + instancia `AssetConfig`
-  - main.py        → orquestador (entry point del cron)
-"""
+from assets.cobalt.dictionary import COBALT_CONFIG
+from assets.copper.dictionary import COPPER_CONFIG
+
+ASSETS = {cfg.name: cfg for cfg in (COBALT_CONFIG, COPPER_CONFIG)}

@@ -16,6 +16,7 @@ CREDIBILITY_CAP = 0.85      # ninguna fuente sola da certeza
 SYNDICATED = 0.6            # parecido entre titulares para considerarlos el mismo teletipo
 CLOSE_BELOW = 5.0
 QUIET_DAYS = 3              # un evento pequeño pero reciente sigue abierto para acumular fuentes
+FLIP_RATIO = 0.9            # lo contrario debe pesar casi tanto como lo vigente para girar
 PHASE_NAMES = {1: "aprieta la oferta", -1: "alivia la oferta"}
 
 
@@ -43,27 +44,36 @@ def zone_group(cfg: AssetConfig, family: str, zone: str) -> str:
     return zone if (family != NATIONAL and info.separate) else info.parent
 
 
+def _independent(evidence: List[Evidence]) -> List[List[Evidence]]:
+    """Agrupa evidencia que no es independiente: mismo medio o mismo teletipo."""
+    groups: List[List[Evidence]] = []
+    for e in sorted(evidence, key=lambda x: (-x.credibility, x.published)):
+        home = next((g for g in groups if any(e.source == o.source for o in g)), None) \
+            or next((g for g in groups if similarity(e.title, g[0].title) >= SYNDICATED), None)
+        if home is None:
+            groups.append([e])
+        else:
+            home.append(e)
+    return groups
+
+
+def _confidence(groups: List[List[Evidence]], minimum: float) -> float:
+    doubt = 1.0
+    for group in groups:
+        best = max((e.credibility for e in group if e.severity >= minimum), default=0.0)
+        doubt *= 1 - CREDIBILITY_CAP * best
+    return 1 - doubt
+
+
 def confidence(evidence: List[Evidence]) -> float:
     """1 − Π(1 − 0,85·cred) sobre fuentes independientes."""
-    best_by_source = {}
-    for e in evidence:
-        if e.source not in best_by_source or e.credibility > best_by_source[e.source].credibility:
-            best_by_source[e.source] = e
-    # El mismo teletipo en varias webs cuenta una vez, con la fuente más fiable.
-    independent: List[Evidence] = []
-    for e in sorted(best_by_source.values(), key=lambda x: -x.credibility):
-        if all(similarity(e.title, other.title) < SYNDICATED for other in independent):
-            independent.append(e)
-    doubt = 1.0
-    for e in independent:
-        doubt *= 1 - CREDIBILITY_CAP * e.credibility
-    return 1 - doubt
+    return _confidence(_independent(evidence), 0.0)
 
 
 def event_score(evidence: List[Evidence]) -> float:
     """Mayor severidad que las fuentes sostienen: máx de s × confianza(severidad ≥ s)."""
-    return max((s * confidence([e for e in evidence if e.severity >= s])
-                for s in {e.severity for e in evidence}), default=0.0)
+    groups = _independent(evidence)
+    return max((s * _confidence(groups, s) for s in {e.severity for e in evidence}), default=0.0)
 
 
 def current_score(cfg: AssetConfig, event, when: datetime) -> float:
@@ -126,9 +136,11 @@ class EventBook:
         contrary = [e for e, _ in items if e.direction != phase and e.published > start]
         if contrary:
             aligned = [e for e, _ in items if e.direction == phase and e.published >= start]
-            if (event_score(contrary) >= self.cfg.flip_min or not aligned) and \
-                    max(e.published for e in contrary) >= max((e.published for e in aligned),
-                                                              default=start):
+            latest = max(e.published for e in contrary)
+            # Sin histéresis, "veto sustituido por cuotas" (sep 2025) giraba 6 veces en 15 días.
+            needed = max(self.cfg.flip_min, FLIP_RATIO * current_score(self.cfg, event, latest))
+            if (event_score(contrary) >= needed or not aligned) and \
+                    latest >= max((e.published for e in aligned), default=start):
                 phase = -phase
                 start = min(e.published for e in contrary)
         current = [(e, r) for e, r in items if e.direction == phase and e.published >= start]

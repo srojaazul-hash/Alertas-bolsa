@@ -20,7 +20,7 @@ REL_WEAK_NEAR, REL_WEAK_DOC, REL_NONE = 0.5, 0.4, 0.2
 
 LEAD_WORDS = 60
 PROM_TITLE, PROM_LEAD, PROM_BODY = 1.0, 0.85, 0.5
-MOD_FACT, MOD_THREAT, MOD_NEGATED = 1.0, 0.6, 0.2
+MOD_FACT, MOD_THREAT, MOD_REQUEST, MOD_NEGATED = 1.0, 0.6, 0.4, 0.2
 
 # --- Pistas alrededor de la frase detectada -------------------------------
 # Solo cuentan en la misma frase y a pocas palabras.
@@ -36,13 +36,15 @@ _RELIEF_BEFORE = (
 _PASSIVE = r"(?:is|was|been|be|being|are|were|est|ete|sera|fue|ha sido|foi)"
 _RELIEF_AFTER_PASSIVE = ("lifted", "ended", "eased", "cancelled", "canceled", "resolved", "levee",
                          "leve", "levantad*", "terminad*", "resuelt*", "over", "called off")
-_RELIEF_AFTER = ("ends", "ended", "expires", "expired", "called off", "averted", "prend fin",
+_RELIEF_AFTER = ("lifted by", "lifted in", "lifted on", "lifted from", "lifted after", "ends", "ended", "expires", "expired", "called off", "averted", "prend fin",
                  "termina", "terminee")
 _THREAT_BEFORE = (
     "could", "may", "might", "would", "threat*", "warn*", "consider*", "mull*", "weigh*", "if",
-    "risk of", "risks", "fear*", "propos*", "calls for", "calls on", "urges", "urged", "plans", "planning", "possible",
+    "risk of", "risks", "fear*", "propos*", "plans", "planning", "possible",
     "potential", "looms", "pourrait", "menace*", "envisage", "podria", "amenaza*", "ameaca*",
 )
+_REQUEST_BEFORE = ("calls for", "calls on", "call on", "urges", "urged", "demands", "demanded",
+                   "wants", "exige", "exigen", "pide", "piden", "demande", "appelle", "reclame*")
 _THREAT_AFTER = ("threat*", "looms", "looming", "notice", "possible", "likely")
 _NEGATION_BEFORE = ("no", "not", "never", "without", "deny", "denies", "denied", "rules out",
                     "ruled out", "prevent*", "don't", "won't", "isn't", "sans", "jamais",
@@ -59,10 +61,11 @@ def _after(core, gap):
 
 
 _RX_RELIEF_BEFORE = _before(_RELIEF_BEFORE, 4)
-_RX_RELIEF_AFTER = _after(any_of(_RELIEF_AFTER), 1)
+_RX_RELIEF_AFTER = _after("(?:" + any_of(_RELIEF_AFTER) + r"|lifted(?=\s*(?:[.,;:]|$)))", 1)
 _RX_RELIEF_AFTER_PASSIVE = _after(_PASSIVE + r"(?:" + GAP + r"\w+)?" + GAP
                                   + any_of(_RELIEF_AFTER_PASSIVE), 1)
 _RX_THREAT_BEFORE = _before(_THREAT_BEFORE, 4)
+_RX_REQUEST_BEFORE = _before(_REQUEST_BEFORE, 5)
 _RX_THREAT_AFTER = _after(any_of(_THREAT_AFTER), 0)
 _RX_NEGATION_BEFORE = _before(_NEGATION_BEFORE, 2)
 _RX_NEGATION_AFTER = _after(_NEGATION_AFTER, 1)
@@ -118,6 +121,11 @@ class Detector:
                 signal = self._evaluate(doc, rule, m, strong, weak, zones)
                 if signal is not None:
                     found.append((-signal.severity, m.start(), signal))
+        # El titular manda: si niega o suaviza algo, el cuerpo no lo contradice.
+        in_headline = {self.cfg.categories[s.category].group for _, pos, s in found
+                       if doc.in_title(pos)}
+        found = [t for t in found if doc.in_title(t[1])
+                 or self.cfg.categories[t[2].category].group not in in_headline]
         # A igual severidad gana lo que se dice antes en el texto.
         found.sort(key=lambda t: t[:2])
         return [s for _, _, s in found]
@@ -217,6 +225,8 @@ class Detector:
         if precedes(_RX_NEGATION_BEFORE) or _RX_NEGATION_AFTER.search(after):
             # "LFP no sustituye al cobalto" apoya la demanda: invierte el signo.
             return (1 if rule.direction < 0 else direction), MOD_NEGATED
+        if precedes(_RX_REQUEST_BEFORE):
+            return direction, MOD_REQUEST
         if precedes(_RX_THREAT_BEFORE) or _RX_THREAT_AFTER.search(after):
             return direction, MOD_THREAT
         return direction, MOD_FACT
