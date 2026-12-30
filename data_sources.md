@@ -38,11 +38,18 @@ independencia entre fuentes se explica en `scoring_rules.md` §4.1.
 | `miningmx`, `cobalt_institute` | Feed corrupto y feed vacío |
 | `mining.com` directo | Bloquea IPs de GCP. Sus titulares entran por la búsqueda de Google |
 
-## Sin comprobar
+## Comprobado en la VM (primer ciclo, 2026-12-30)
 
-- **Las búsquedas de Google News y Yahoo desde la IP de GCP.** Desde un PC doméstico funcionan. En
-  mayo se retiraron por "devolver vacío", pero eran consultas sin `when:`. Mirar `run estado` tras el
-  primer ciclo.
-- `australian_mining` y `resource_world` dan 403 desde el PC; en la VM funcionaban.
+- **Las 10 búsquedas de Google News responden desde GCP.** Desde un PC doméstico, 3 de 10 dieron 429 ese
+  mismo día, así que el límite existe: vigilarlo en `run estado`.
+- Fallaron 3 fuentes de 54: `australian_mining`, `resource_world` (también 403 desde el PC) y `reliefweb`. Si
+  siguen igual en una semana, quitarlas.
+- **Titulares recientes de cobalto por vía**: Google News 86, NewsAPI 2, GNews 1. Es un solo ciclo y hay
+  repetidos entre búsquedas, pero las dos API aportan muy poco.
+
+## Abierto
+
 - **NewsAPI**: sus términos limitan el plan gratuito a desarrollo. Usarlo en un cron es decisión del
-  propietario; sin `NEWSAPI_KEY` el sistema simplemente no lo consulta.
+  propietario; sin `NEWSAPI_KEY` el sistema no lo consulta.
+- **GNews**: las 5 consultas en inglés dieron 0 y las de francés y español, 5. Sin explicar. No corre prisa:
+  Google News cubre lo mismo.

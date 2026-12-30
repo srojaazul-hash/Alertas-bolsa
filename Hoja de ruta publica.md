@@ -38,7 +38,7 @@ Sistema **multi-asset de alerta temprana sobre materias primas** con capa de ana
 ## 📊 Estado del proyecto (2026-12-30)
 
 El circuito completo existe de punta a punta: noticia → evento → alerta → análisis → operación simulada →
-panel. **Está probado en un PC, no en la VM.** Cifras y cómo se midieron: `CLAUDE.md`.
+panel. **En la VM desde el 2026-12-30**, con un primer ciclo correcto. Cifras y cómo se midieron: `CLAUDE.md`.
 
 | Fase | Código | Validación |
 |---|---|---|
@@ -50,8 +50,8 @@ panel. **Está probado en un PC, no en la VM.** Cifras y cómo se midieron: `CLA
 | 5 Métricas | ✅ panel | ⏳ ≥30 operaciones |
 
 ### ❌ Pendiente, por orden
-1. Desplegar en la VM y comprobar Google News y Yahoo desde GCP ← siguiente paso
-2. Etiquetar ~20 artículos por semana; a las 2 semanas, medir la precisión real
+1. ~~Desplegar en la VM y comprobar Google News desde GCP~~ ✅ 2026-12-30: responden las 10 búsquedas
+2. Etiquetar ~20 artículos por semana; hacia el 2027-01-13, medir la precisión real ← siguiente paso
 3. Cerrar 1.5 y sacar cobre de `silencio`
 4. `LLM_MODE=shadow`: ¿mejora el extractor a las reglas? Las reglas tienen techo (~55–60% por titular nuevo)
 5. Alpaca, si se quiere un bróker externo (el simulador ya aplica las mismas reglas)
@@ -88,7 +88,7 @@ panel. **Está probado en un PC, no en la VM.** Cifras y cómo se midieron: `CLA
 
 ### FASE 1.5 — Saneamiento del pipeline de fuentes  *(estimado: 4-8h)*
 
-**Estado: 🟡 REHECHA el 2026-12-30, pendiente de validar en la VM.** Las tareas abiertas de octubre y diciembre no se arreglaron una a una: se sustituyó el modelo que las causaba.
+**Estado: 🟡 REHECHA y desplegada el 2026-12-30; en observación.** Las tareas abiertas de octubre y diciembre no se arreglaron una a una: se sustituyó el modelo que las causaba.
 
 **Objetivo**: tener al menos 3 fuentes cobalto-específicas activas que entreguen contenido relevante de forma consistente. Sin esto, Fase 2-5 construyen sobre datos vacíos.
 
@@ -132,7 +132,7 @@ panel. **Está probado en un PC, no en la VM.** Cifras y cómo se midieron: `CLA
 - [x] **Correo reescrito**: evidencia, factores del score y qué lo invalidaría. Sin ventanas de entrada
 - [ ] **Activar Gemini** cuando `shadow` demuestre sobre etiquetas que mejora a las reglas
 - [x] **Dedup por similitud de titular** entre medios
-- [ ] Cambiar de VM solo si Google News tampoco funciona desde GCP
+- [x] No hace falta cambiar de VM: Google News funciona desde GCP
 
 **Criterio de éxito** (revisado 2026-12-30; antes "≥1 hit/día", que se cumplía con puro ruido):
 - [x] Un hecho único confirmado alerta por sí solo

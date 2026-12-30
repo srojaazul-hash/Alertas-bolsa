@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## ⚡ Estado actual (2026-12-30)
+## ⚡ Estado actual (2026-12-30, desplegado en la VM)
 
 El sistema se rehízo entero en diciembre de 2026 (**v2**). El código v1 está en el tag local
 `v1-scoring` y sus specs en `docs/archivo_v1/`. **No reintroducir nada de la v1 sin leer por qué se quitó**
@@ -11,7 +11,7 @@ El sistema se rehízo entero en diciembre de 2026 (**v2**). El código v1 está 
 | Fase | Estado | Qué falta |
 |---|---|---|
 | **1** Framework | ✅ | — |
-| **1.5** Fuentes y precisión | 🟡 Rehecha, **sin validar en la VM** | Desplegar, 2 semanas de observación, etiquetar |
+| **1.5** Fuentes y precisión | 🟡 En la VM desde el 2026-12-30 | 2 semanas de observación y etiquetar |
 | **2** Cobre | 🟡 Funciona en modo `silencio` (registra, no envía correo) | Validar y añadirlo a `ALERT_ASSETS` |
 | **3** Analista | 🟡 Motor de reglas activo; Gemini listo pero apagado | Probar `LLM_MODE=shadow` con la clave real |
 | **4** Paper trading | 🟡 Simulador local en SQLite | Alpaca, cuando el propietario cree la cuenta |
@@ -37,12 +37,13 @@ El sistema se rehízo entero en diciembre de 2026 (**v2**). El código v1 está 
 
 ### Lo que toca ahora
 
-1. **Desplegar en la VM** (abajo) y mirar `run estado`: ¿responden Google News y Yahoo desde GCP?
+1. **Observar el cron** con `run estado`. Primer ciclo manual correcto: 505 artículos, 67 señales, 2 correos,
+   51 de 54 fuentes (detalle en `data_sources.md`).
 2. **Etiquetar** unos 20 artículos por semana con `run etiquetar`. Sin etiquetas no hay precisión.
-3. A las 2 semanas, `run evaluar`: con ruido <30% entre alertas, cerrar la 1.5 y sacar cobre de `silencio`.
+3. Hacia el 2027-01-13, `run evaluar`: con ruido <30% entre alertas, cerrar la 1.5 y sacar cobre de `silencio`.
 4. `LLM_MODE=shadow` y comparar con las etiquetas. Solo pasa a `on` si mejora a las reglas.
 
-## Desplegar en la VM
+## Desplegar cambios en la VM
 
 El cron actual (`python3 -m assets.cobalt.main`) sigue valiendo: redirige a `run ciclo`. Requiere Python ≥ 3.9.
 
