@@ -18,7 +18,7 @@ from contextlib import closing
 from logging.handlers import TimedRotatingFileHandler
 
 from assets import ASSETS
-from framework import replay
+from framework import prices, replay
 from framework.docs import write_docs
 from framework.events import EventBook, current_score
 from framework.settings import REPO, Settings
@@ -87,9 +87,15 @@ def print_status(store, settings) -> int:
     for r in store.all("SELECT * FROM runs ORDER BY id DESC LIMIT 6"):
         print(f"  {r['started']}  nuevos={r['new']} señales={r['signals']} commit={r['git_commit']} "
               f"{r['error'] or ('ok' if r['finished'] else 'SIN TERMINAR')}")
-    broken = store.all("SELECT * FROM health WHERE failures>=3 ORDER BY failures DESC")
-    print("\nFuentes con fallos seguidos:", ", ".join(
-        f"{b['source']} ({b['failures']}: {b['last_error']})" for b in broken) or "ninguna")
+    health = store.all("SELECT * FROM health ORDER BY failures DESC, source")
+    broken = [h for h in health if h["failures"]]
+    print(f"\nFuentes que respondieron en su último intento: {len(health) - len(broken)} de {len(health)}")
+    for h in broken:
+        print(f"  {h['source']:<24} {h['failures']} seguidos · {(h['last_error'] or '').split(' for url')[0][:70]}")
+    wanted = prices.tickers_of(active_assets(settings))
+    latest = {r["ticker"]: r["d"] for r in store.all("SELECT ticker, MAX(date) d FROM prices GROUP BY ticker")}
+    print(f"Precios: {len(wanted & set(latest))} de {len(wanted)} valores · "
+          f"último cierre {max(latest.values(), default='ninguno')}")
     return 0
 
 
@@ -152,7 +158,6 @@ def cmd_informe(settings, args):
 
 
 def cmd_estudio(settings, args):
-    from framework import prices
     from framework.pipeline import workers
     from framework.report import write_study
     from framework.sources import make_session

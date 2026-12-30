@@ -285,6 +285,22 @@ class Ordenes(unittest.TestCase):
         self.broken_cycle(RuntimeError("fallo temprano"))
         self.assertIn("fallo temprano", self.status())
 
+    def test_un_solo_fallo_ya_se_ve(self):
+        # Con el umbral en 3 seguidos, tras el primer ciclo siempre parecía todo bien.
+        store = Store(self.settings.db_path)
+        store.insert("runs", started=iso(now()), finished=iso(now()))
+        store.record_fetch("busqueda_cobalt_en1", error="HTTPError: 429 Client Error for url: https://x.test/q")
+        store.record_fetch("busqueda_cobalt_en2", count=43)
+        store.db.execute("INSERT INTO prices VALUES('REMX', '2026-12-29', 50)")
+        store.db.commit()
+        store.close()
+        text = self.status()
+        self.assertIn("1 de 2", text)
+        self.assertIn("busqueda_cobalt_en1", text)
+        self.assertIn("429", text)
+        self.assertNotIn("https://", text)
+        self.assertIn("2026-12-29", text)
+
     def test_fallo_no_ensucia_la_ejecucion_anterior(self):
         store = Store(self.settings.db_path)
         store.insert("runs", started=iso(now()), finished=iso(now()))

@@ -77,7 +77,7 @@ python -m run evaluar [json]   # precisión y recall contra etiquetas
 python -m run simular [json]   # qué alertas daría el modelo actual con lo guardado
 python -m run informe          # panel HTML en data/informe.html
 python -m run docs             # regenera docs/generado
-python -m unittest discover -s tests -t .    # 92 tests, ~2 s, sin red ni correo
+python -m unittest discover -s tests -t .    # 93 tests, ~2 s, sin red ni correo
 ```
 
 `ALERT_HOME=<carpeta>` separa datos y logs: úsalo para ensayar sin tocar la base real.
