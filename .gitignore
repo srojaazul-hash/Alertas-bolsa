@@ -19,3 +19,9 @@ __pycache__/
 .vscode/
 *.swp
 .DS_Store
+
+# Datos locales (corpus reales, bases SQLite) — nunca versionar texto de terceros
+data/
+*.db
+*.db-wal
+*.db-shm
