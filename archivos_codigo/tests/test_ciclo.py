@@ -1,5 +1,7 @@
 """Ciclo completo sin red: pipeline, correo, analista, papel, LLM y documentación."""
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -8,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import run
 from assets import ASSETS
 from framework import analyst, cycle, notifier, paper, pipeline
 from framework.docs import render
@@ -250,6 +253,47 @@ class CapaLLM(Base):
 
     def test_apagado_por_defecto(self):
         self.assertIsNone(Gemini.create(self.store, Settings(Path("."), {"GEMINI_API_KEY": "x"})))
+
+
+class Ordenes(unittest.TestCase):
+    """`run estado` es lo que se mira para saber si el sistema vive: no puede engañar."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.settings = Settings(Path(folder.name), {})
+        quiet = mock.patch.object(run, "setup_logging")
+        quiet.start()
+        self.addCleanup(quiet.stop)
+
+    def status(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            run.cmd_estado(self.settings, [])
+        return out.getvalue()
+
+    def broken_cycle(self, error):
+        with mock.patch.object(Gemini, "create", side_effect=error), self.assertLogs("run", "ERROR"):
+            self.assertEqual(run.cmd_ciclo(self.settings, []), 1)
+
+    def test_sin_ciclos_lo_dice(self):
+        text = self.status()
+        self.assertIn("Ningún ciclo", text)
+        self.assertIn("alertas.db", text)
+        self.assertNotIn("ninguna", text)       # "sin fallos" sería mentira: no se ha probado nada
+
+    def test_fallo_antes_de_arrancar_queda_registrado(self):
+        self.broken_cycle(RuntimeError("fallo temprano"))
+        self.assertIn("fallo temprano", self.status())
+
+    def test_fallo_no_ensucia_la_ejecucion_anterior(self):
+        store = Store(self.settings.db_path)
+        store.insert("runs", started=iso(now()), finished=iso(now()))
+        store.db.commit()
+        store.close()
+        self.broken_cycle(RuntimeError("fallo temprano"))
+        lines = [l for l in self.status().splitlines() if "nuevos=" in l]
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[1].endswith("ok"))
 
 
 class Documentacion(unittest.TestCase):

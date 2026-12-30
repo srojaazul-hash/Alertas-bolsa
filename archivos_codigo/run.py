@@ -14,6 +14,7 @@
 
 import logging
 import sys
+from contextlib import closing
 from logging.handlers import TimedRotatingFileHandler
 
 from assets import ASSETS
@@ -46,14 +47,18 @@ def cmd_ciclo(settings, args):
     from framework.cycle import full_cycle
     setup_logging(settings)
     store = Store(settings.db_path)
+    previous = store.one("SELECT COALESCE(MAX(id), 0) id FROM runs")["id"]
     try:
         full_cycle(store, active_assets(settings), settings)
         return 0
     except Exception as exc:
         log.exception("El ciclo ha fallado")
         store.db.rollback()
-        store.db.execute("UPDATE runs SET error=? WHERE id=(SELECT MAX(id) FROM runs)",
-                         (f"{type(exc).__name__}: {exc}"[:300],))
+        # Si falló antes de apuntarse, se apunta aquí: un fallo sin rastro parece "todo bien",
+        # y marcar la última fila ensuciaría la ejecución anterior.
+        run_id = store.one("SELECT MAX(id) id FROM runs WHERE id>?", previous)["id"] \
+            or store.insert("runs", started=iso(now()))
+        store.update("runs", run_id, error=f"{type(exc).__name__}: {exc}"[:300])
         store.db.commit()
         return 1
     finally:
@@ -61,7 +66,15 @@ def cmd_ciclo(settings, args):
 
 
 def cmd_estado(settings, args):
-    store = Store(settings.db_path)
+    with closing(Store(settings.db_path)) as store:
+        return print_status(store, settings)
+
+
+def print_status(store, settings) -> int:
+    if store.one("SELECT 1 FROM runs") is None:
+        print(f"Ningún ciclo ejecutado todavía en {settings.db_path}\n"
+              "Lánzalo con `python -m run ciclo` y espera a que termine (varios minutos).")
+        return 0
     for name, cfg in active_assets(settings).items():
         book = EventBook(store, cfg)
         index = book.horizon_index()
