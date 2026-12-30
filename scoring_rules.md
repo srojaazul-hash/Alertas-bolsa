@@ -203,6 +203,10 @@ perdió.
 
 ## 8. Limitaciones conocidas
 
+- **Las reglas tienen techo.** Con titulares nuevos detectan el 59% en cobalto y el 32% en cobre (en
+  cobre, 10 de 14 interrupciones y 0 de 17 noticias de más oferta; medido el 2026-12-30 antes de
+  corregir). Ampliar vocabulario sube el conjunto con el que se ajusta, no el siguiente. Funciona
+  porque un hecho importante genera muchos titulares: por evento, 10 de 12 a la primera.
 - Las reglas no entienden contexto: una fábrica de bombones llamada "Cobalt" en Lubumbashi puede
   puntuar. Eso es trabajo de la capa LLM.
 - Dos conflictos distintos en la misma zona y en la misma ventana se fusionan en un evento.

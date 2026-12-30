@@ -1,7 +1,7 @@
 # 🗺️ HOJA DE RUTA — Sistema multi-asset
 
 > Roadmap estratégico del proyecto. Versión pública (versionada en Git).
-> Última revisión: 2026-12-02
+> Última revisión: 2026-12-30
 
 ---
 
@@ -15,45 +15,46 @@ Sistema **multi-asset de alerta temprana sobre materias primas** con capa de ana
 
 ---
 
-## 🏗️ Arquitectura objetivo
+## 🏗️ Arquitectura
 
 ```
-[Fuentes RSS/API multi-asset]  →  [Framework scoring + Gemini context]
-                                          ↓
-                                  [JSON acumulativo de eventos]
-                                          ↓
-                                  [Analista LLM — razonamiento estructurado JSON]
-                                          ↓
-                                  [Trader automatizado — Alpaca paper]
-                                          ↓
-                                  [Dashboard de métricas]
+[Fuentes RSS/API, comunes a todos los minerales]
+        ↓
+[Detector: señal con zona, dirección y severidad]  ←  LLM extractor (opcional)
+        ↓
+[Eventos persistentes en SQLite]
+        ↓
+[Alerta por evento]  →  correo
+        ↓
+[Analista — razonamiento estructurado JSON]
+        ↓
+[Paper trading]  →  [Panel de métricas]
 ```
 
 **Principio núcleo**: el analista LLM NO toma decisiones ciegas. Emite **razonamiento estructurado** (factores alcistas, factores bajistas, escenarios, probabilidades, riesgos). La decisión final combina ese razonamiento con reglas explícitas, lo que hace al sistema **auditable, debuggable y aprendible**.
 
 ---
 
-## 📊 Estado del proyecto (2026-12-02)
+## 📊 Estado del proyecto (2026-12-30)
 
-### ✅ Completado
-- **Fase 1** — framework extraído (`archivos_codigo/framework/` + `assets/cobalt/` + `tests/`), cron VM en el nuevo entry point
-- **Fase 1.5 (en curso)** — pipeline de fuentes saneado: 26 RSS + 3 scraping + ACLED + NewsAPI + GNews, dedup cross-API por URL normalizada, observabilidad por hit
-- **Precisión del scoring (may–oct 2026)** — cuatro causas de falsos positivos eliminadas: substring en keywords, substring en geo/ancla, colisiones de términos geo (`beni`, `cfm`) y boilerplate de páginas en `full_text`
-- **Medición del ruido tras el fix de boilerplate** (audit 2026-12-02): FP 90% → **60%**
-- 65 tests sintéticos de regresión (cada fix con el suyo)
-- Gemini implementado pero **desactivado** en producción
+El circuito completo existe de punta a punta: noticia → evento → alerta → análisis → operación simulada →
+panel. **Está probado en un PC, no en la VM.** Cifras y cómo se midieron: `CLAUDE.md`.
 
-### ⚠️ Hallazgo del 2026-12-02
-El veto a la exportación de cobalto de la RDC (precio +33%) se detectó 5 veces y **nunca alertó**. Un evento único no puede cruzar el umbral por diseño de la agregación (mejor hit por cluster; techo SSC 20.7 / SMC 24.8). Ver nota del 2026-12-02 al final.
+| Fase | Código | Validación |
+|---|---|---|
+| 1 Framework | ✅ | ✅ |
+| 1.5 Fuentes y precisión | ✅ rehecho (v2) | ⏳ 2 semanas en la VM y etiquetas |
+| 2 Cobre | ✅ en silencio | ⏳ igual |
+| 3 Analista | ✅ reglas · Gemini sin probar con clave real | ⏳ modo sombra |
+| 4 Paper trading | ✅ simulador local · ⏳ Alpaca | ⏳ |
+| 5 Métricas | ✅ panel | ⏳ ≥30 operaciones |
 
-### ❌ Pendiente (por orden acordado)
-1. **Quitar ruido respaldado por datos**: `armed conflict` → `requires_context=True`; `kasumbalesa` → solo frases de evento ← siguiente paso
-2. **Falso negativo**: "eventos críticos" que alertan solos (opción A, proponer en `scoring_rules.md` y validar antes de codificar); memoria entre runs (opción B) solo tras FP < 30%
-3. Credibilidad de fuentes nuevas, investigar por qué NewsAPI no trajo Reuters del veto, limpiar fuentes muertas (`tpa_tanzania`, `cfm_mozambique`, `miningmx`)
-4. Contar una vez por artículo en la agregación + redefinir "fuentes independientes" (por evento, no por categoría)
-5. Rebajar el lenguaje "Por qué actuar ahora" del email mientras la tasa de FP sea alta
-6. Activar Gemini con FP < 30% sostenido y el falso negativo resuelto
-7. Fase 2 (cobre) → Fase 3 (analista LLM) → Fase 4 (Alpaca) → Fase 5 (métricas)
+### ❌ Pendiente, por orden
+1. Desplegar en la VM y comprobar Google News y Yahoo desde GCP ← siguiente paso
+2. Etiquetar ~20 artículos por semana; a las 2 semanas, medir la precisión real
+3. Cerrar 1.5 y sacar cobre de `silencio`
+4. `LLM_MODE=shadow`: ¿mejora el extractor a las reglas? Las reglas tienen techo (~55–60% por titular nuevo)
+5. Alpaca, si se quiere un bróker externo (el simulador ya aplica las mismas reglas)
 
 ---
 
@@ -69,26 +70,7 @@ El veto a la exportación de cobalto de la RDC (precio +33%) se detectó 5 veces
 
 **Por qué primero**: construir el segundo asset sin esta extracción genera dos copias divergentes del scorer en un mes.
 
-**Estructura objetivo** (todo bajo `archivos_codigo/`):
-```
-archivos_codigo/
-├── framework/
-│   ├── sources.py       # clase base RSSFetcher, ScrapingFetcher, APIFetcher
-│   ├── scoring.py       # score_article(article, cfg) genérico + AssetConfig
-│   ├── aggregator.py    # aggregate_scores con clustering temporal
-│   ├── llm_validator.py # capa Gemini (Path A / Path B / dispatcher)
-│   └── state.py         # load_state, save_state, dedup, source_health
-├── assets/
-│   ├── cobalt/
-│   │   ├── dictionary.py    # KEYWORDS, GEO_TERMS, multipliers + COBALT_CONFIG
-│   │   └── main.py          # orquestador (cron point)
-│   └── copper/              # se añade en FASE 2
-├── tests/
-│   └── synthetic_articles.py  # los 9 + casos de clustering
-├── legacy/
-│   └── main_scorer.py        # monolito pre-extracción (referencia)
-└── MAPA_SCORER.html / .md    # mapa visual del monolito legacy
-```
+**Estructura actual**: ver `CLAUDE.md`. La original (monolito, `scoring.py`, `aggregator.py`) está en el tag `v1-scoring`.
 
 **Estado: ✅ COMPLETADA (2026-05-17)**. Ver Notas/insights al final del documento para detalle.
 
@@ -106,7 +88,7 @@ archivos_codigo/
 
 ### FASE 1.5 — Saneamiento del pipeline de fuentes  *(estimado: 4-8h)*
 
-**Estado: 🔵 EN CURSO** (pipeline completo desde 2026-05-18; may–oct dedicado a precisión del scoring tras ver ~90% de falsos positivos en producción). Audit 2026-12-02: FP bajó a 60% y apareció un falso negativo estructural (un evento único crítico no puede alertar). Ver Notas/insights al final.
+**Estado: 🟡 REHECHA el 2026-12-30, pendiente de validar en la VM.** Las tareas abiertas de octubre y diciembre no se arreglaron una a una: se sustituyó el modelo que las causaba.
 
 **Objetivo**: tener al menos 3 fuentes cobalto-específicas activas que entreguen contenido relevante de forma consistente. Sin esto, Fase 2-5 construyen sobre datos vacíos.
 
@@ -139,25 +121,23 @@ archivos_codigo/
 - [x] **Quitar términos geo que colisionan como palabra entera** — `beni` ("Beni Halba", Sudán) y `cfm` (caudal de aire) (commit `c663283`, tests GB 6-7)
 - [x] **Fix boilerplate en `full_text`** — se extraían barras laterales de "relacionadas"; africanews metía "DRC Ebola outbreak" en todas sus páginas → GEO-01 falso en casi todo. Ahora solo `<p>` (commit `29500d9`, tests AE 5)
 - [x] **Medir el ruido tras el fix de boilerplate** (audit 2026-12-02, 24 runs, 15 hits): 60% FP (era ~90%). Detalle en Notas/insights
-- [ ] **`armed conflict` → `requires_context=True`** (4 FP de 15 en el audit del 2026-12-02). Se asume perder casos tipo "Kabila lidera alianza armada" si no mencionan cobalto. Test sintético
-- [ ] **`kasumbalesa` deja de ser keyword suelto**: es un topónimo (3 FP por un interconector eléctrico Zambia-RDC). Sustituir por frases de evento ("kasumbalesa border closed", "queue at kasumbalesa"…). Test sintético
-- [ ] **Falso negativo de eventos únicos críticos** — opción A: REG-EXPORT-BAN con ancla cobalto en GEO-01/GEO-07 alerta por sí solo. Proponer en `scoring_rules.md`, validar con el propietario, luego código + test. Opción B (memoria 48–72h entre runs) solo tras FP < 30%
-- [ ] **Credibilidad de fuentes nuevas** que llegan vía APIs (naturalnews, biztoc, slashdot…): hoy caen al default 0.70 y no cuentan para el bonus multi-fuente
-- [ ] **Investigar por qué NewsAPI no trajo Reuters/Bloomberg del veto de la RDC**
-- [ ] **Limpiar fuentes muertas**: `tpa_tanzania`, `cfm_mozambique` (~170 fallos seguidos), `miningmx` (XML corrupto)
-- [ ] **Decidir `requires_context=True`** para el resto de keywords genéricos (`coup d'etat`, `military takeover`, `mine collapse`, `flash flood`, `cyclone`, `strike`, `port strike`, `sanctions`, `trade embargo`) cuando haya datos que lo justifiquen. En el audit del 2026-12-02 `coup d'etat`/`military takeover` solo dieron 2 FP sin geo (3.2–3.4, inofensivos)
-- [ ] **Contar una vez por artículo** en `aggregate_scores` (hoy un artículo con 2 keywords suma como 2 señales) y **redefinir "fuentes independientes"** como fuentes sobre el mismo evento (hoy 6 artículos no relacionados con la misma categoría cuentan como confirmación cruzada)
-- [ ] **Rebajar el lenguaje del email** ("Por qué actuar ahora", ventana de entrada 48-72h) mientras la tasa de FP sea alta — sugiere una precisión que el sistema no tiene
-- [ ] **Decisión sobre activar Gemini** cuando la señal sea limpia y el falso negativo esté resuelto (antes filtraría ruido que debe arreglarse en el scoring, y no puede crear alertas que la agregación no emite)
-- [ ] **Dedup cross-run con title similarity** (anotado para más adelante). La URL normalization cubre variaciones triviales pero NO "mismo contenido republicado en otro dominio" (Reuters→Yahoo Finance). Requiere extender schema de `processed_urls` para guardar titles. Esperar 1-2 semanas de datos para decidir si justifica el esfuerzo.
-- [ ] Decidir si cambiar de proveedor de VM (Hetzner/OVH) para sortear bloqueo IP de mining.com. Esperar datos.
+- [x] **`armed conflict` genérico**: ya no hace falta exigir contexto. Pesa según la zona y la relevancia, y sigue registrado aunque no alerte
+- [x] **`kasumbalesa`** es zona, no evento: solo cuenta junto a cierre, colas o corte
+- [x] **Falso negativo de eventos únicos**: eventos persistentes con score propio. Una agencia basta para alertar (12 de 12 hechos conocidos en simulación)
+- [x] **Credibilidad**: tabla por medio original; los desconocidos valen 0,55 y sí cuentan para confirmar
+- [x] **Reuters ausente**: entra por la búsqueda de Google News. Nunca se supo por qué NewsAPI no lo trajo
+- [x] **Fuentes muertas** retiradas (`data_sources.md`)
+- [x] **Keywords genéricos**: sustituidos por reglas de proximidad con zona y relevancia graduales
+- [x] **Una señal por artículo** y mineral, y fuentes independientes contadas por evento
+- [x] **Correo reescrito**: evidencia, factores del score y qué lo invalidaría. Sin ventanas de entrada
+- [ ] **Activar Gemini** cuando `shadow` demuestre sobre etiquetas que mejora a las reglas
+- [x] **Dedup por similitud de titular** entre medios
+- [ ] Cambiar de VM solo si Google News tampoco funciona desde GCP
 
-**Criterio de éxito**: 
-- ≥3 fuentes cobalto-específicas activas entregando ≥10 artículos cobalto-relevantes/semana en agregado
-- Hits/día reales ≥1 en promedio durante 7 días consecutivos
-- **Tasa de falsos positivos < 30%** en esos 7 días (añadido 2026-10-15: sin este criterio, "≥1 hit/día" se cumplía con puro ruido)
-- **Un evento único crítico confirmado alerta por sí solo** (añadido 2026-12-02: el veto de la RDC se detectó 5 veces y nunca alertó)
-- ≥80% del config en estado OK (no DEGRADED) durante 7 días consecutivos
+**Criterio de éxito** (revisado 2026-12-30; antes "≥1 hit/día", que se cumplía con puro ruido):
+- [x] Un hecho único confirmado alerta por sí solo
+- [ ] 2 semanas en la VM con ≥80% de las fuentes sin fallos seguidos
+- [ ] ≥100 artículos etiquetados de producción, con <30% de ruido entre las señales de alerta
 
 **Anti-patrón a evitar**: investigar fuentes durante semanas sin avanzar al siguiente paso. Si tras 8h de research no se han encontrado ≥3 fuentes nuevas viables, **bajar el estándar** (aceptar fuentes con cobertura cobalto incidental pero alto volumen, como Reuters business general) y avanzar — siempre se pueden refinar después con paper trading real (Fase 6).
 
@@ -172,11 +152,11 @@ archivos_codigo/
 - Correlación cobre/cobalto → tu sistema cobalto ya te informa parcialmente del cobre
 
 **Tareas concretas**:
-- [ ] Crear `assets/copper/dictionary.py` con ~100 keywords iniciales
-- [ ] Identificar 8-10 fuentes RSS específicas de cobre (Reuters Metals, Mining.com Copper, Codelco news, etc.)
-- [ ] Crear `assets/copper/main.py` (clon del cobalto, distinto dictionary)
-- [ ] Configurar cron en VM para correr también el de cobre
-- [ ] Verificar que produce alertas razonables (no obsesionarse con perfección)
+- [x] `assets/copper/dictionary.py`: exposición por zona, reglas e instrumentos propios
+- [x] Fuentes: 30 medios comunes + 5 búsquedas propias
+- [x] Sin `main.py` propio: un solo ciclo para todos los minerales
+- [x] El cron actual ya procesa el cobre
+- [ ] Validar en la VM y pasar a `ALERT_ASSETS=cobalt,copper`
 
 **Criterio de éxito**: sistema corre para cobre sin errores y produce ≥ 3 alertas de ejemplo en primera semana.
 
@@ -217,11 +197,12 @@ archivos_codigo/
 ```
 
 **Tareas concretas**:
-- [ ] Diseñar el `response_schema` formal en Pydantic o equivalente
-- [ ] Implementar `framework/analyst.py` que reciba hits + memoria y devuelva este JSON
-- [ ] Implementar `framework/event_memory.py` (qué guardar, qué truncar tras 30 días)
-- [ ] Conectar al main loop: cada alerta → llamada al analista → guardar output
-- [ ] Logging detallado: cada decisión registrada con su input completo
+- [x] Esquema JSON con validador propio (`framework/analyst.py`; Pydantic sobraba)
+- [x] Analista de reglas, determinista, con el mismo JSON
+- [x] La memoria son los eventos en SQLite
+- [x] Cada alerta genera su análisis
+- [x] Entrada y salida completas guardadas en la tabla `analyses`
+- [ ] Probar Gemini con clave real en modo `shadow`
 
 **Anti-patrón**: NUNCA usar Gemini en modo conversacional libre. SIEMPRE `response_schema`. SIEMPRE estructura forzada.
 
@@ -237,17 +218,18 @@ archivos_codigo/
 - US stocks + crypto (cubre LIT, REMX, COPX, mining stocks)
 
 **Tareas concretas**:
-- [ ] Crear cuenta Alpaca, conseguir API keys de paper trading
-- [ ] Implementar `framework/trader.py` que:
+- [ ] Cuenta Alpaca y claves (solo puede hacerlo el propietario)
+- [x] `framework/paper.py`, simulador local en vez de Alpaca:
   - Lea el output JSON del analista
   - Aplique **reglas claras de sizing** (max 5% capital por trade, escritas en código)
   - Ejecute órdenes en Alpaca paper
   - Registre cada operación con: timestamp, ticker, dirección, sizing, razón, JSON del analista que la motivó
-- [ ] Definir **reglas de salida** (no negociables):
+- [x] Reglas de salida, en código:
   - Stop loss: -5% por trade
   - Take profit: +10% por trade
   - Tiempo máximo: 30 días por posición
-- [ ] Logging exhaustivo: cada operación trazable hasta el evento que la causó
+- [x] Cada operación enlaza con su análisis, alerta y evento
+- [x] Añadido: máximo 25% invertido, sin valores con vaivén diario >3%, salida si el evento gira
 
 **Anti-patrones**:
 - ❌ Operar sin stop loss
@@ -280,10 +262,10 @@ Win rate, Sharpe, drawdown.
 - Necesitas ≥ 30 operaciones para que la muestra empiece a ser informativa
 
 **Tareas concretas**:
-- [ ] Dashboard simple (puede ser Jupyter notebook semanal)
-- [ ] Tabla de operaciones: fecha, asset, dirección, sizing, P&L, razón
-- [ ] Tabla de eventos: timestamp, asset, hits, decisión analista, ejecutado, resultado
-- [ ] Gráficos: equity curve, drawdown, distribución de P&L por trade
+- [x] Panel HTML (`python -m run informe`)
+- [x] Tabla de operaciones
+- [x] Tabla de eventos y de qué hizo el mercado tras cada alerta
+- [x] Curva de capital y caída máxima. La distribución de resultados, cuando haya ≥30 operaciones
 - [ ] Test de consistencia automático (mismo input 10×/semana)
 
 ---
@@ -315,9 +297,9 @@ Ciclo de mejora:
 
 | Métrica | ✅ Bueno | ❌ Mal | Cómo medir |
 |---|---|---|---|
-| Latencia signal → orden | < 1h | > 4h | timestamp noticia vs orden Alpaca |
-| Hits/día por asset | 5-20 | 0 o >100 | logs |
-| Llamadas Gemini/día | < 1500 (free) | rate limit | logs Gemini |
+| Latencia signal → orden | < 1h | > 4h | `run informe` |
+| Precisión de las alertas | > 70% | < 50% | `run evaluar` con etiquetas |
+| Llamadas LLM/día | < `LLM_MAX_PER_DAY` | cuota agotada | tabla `llm_calls` |
 | Consistencia analista | varianza < 20% | > 50% | test 10×/sem mismo input |
 | Win rate paper | > 45% | < 30% | trades cerrados |
 | Sharpe simulado | > 0.5 | < 0 | equity curve |
@@ -348,7 +330,7 @@ Ciclo de mejora:
 
 ### Cuentas free tier
 - ✅ Google AI Studio: aistudio.google.com/apikey
-- ✅ ACLED: developer.acleddata.com
+- ❌ ACLED: retirada (ver `data_sources.md`)
 - ✅ NewsAPI.org: newsapi.org (100 req/día, delay 24h)
 - ✅ GNews.io: gnews.io (100 req/día, real-time)
 - ⏳ Alpaca: alpaca.markets/signup (Fase 4)
@@ -359,79 +341,7 @@ Ciclo de mejora:
 
 ## 📅 Tracking de progreso
 
-> Marcar [x] al completar. NO saltarse fases.
-
-### Fase 1 — Framework librería
-- [x] Estructura `archivos_codigo/framework/` y `archivos_codigo/assets/cobalt/` creadas
-- [x] `archivos_codigo/framework/sources.py` extraído
-- [x] `archivos_codigo/framework/scoring.py` extraído (incluye `AssetConfig` dataclass)
-- [x] `archivos_codigo/framework/aggregator.py` extraído
-- [x] `archivos_codigo/framework/llm_validator.py` extraído
-- [x] `archivos_codigo/framework/state.py` extraído
-- [x] `archivos_codigo/assets/cobalt/dictionary.py` con todos los keywords y geo
-- [x] `archivos_codigo/assets/cobalt/main.py` simplificado a orquestación
-- [x] Tests sintéticos cobalto siguen pasando 9/9 (+ 4 casos de clustering)
-- [x] Cron en VM apunta al nuevo entry point
-
-### Fase 1.5 — Saneamiento de fuentes
-- [x] Limpieza de fuentes confirmadamente rotas (6 eliminadas, 3 renombradas)
-- [x] Fix del bug DEGRADED-forever en `framework/state.py`
-- [x] Tests sintéticos del fix DEGRADED (4 casos SH-1 a SH-4)
-- [x] +9 fuentes nuevas curl-tested (cobalt_institute, australian_mining, cnbc_commodities, resource_world, ns_energy, oilprice_main, investing_commodities, +2 descartadas tras forensic audit)
-- [x] **Integración NewsAPI.org** como fetcher genérico del framework (3 queries cobalto, full_text=True)
-- [x] **Integración GNews.io** como segundo API (real-time, complementario, sleep 2s entre queries por rate limit)
-- [x] **Observabilidad por hit**: log INFO con keyword/categoría/score/geo por cada artículo que dispara (`HIT [...]` en `scorer.log`)
-- [x] **URL normalization** para dedup estable cross-API (`_normalize_url` strip query/fragment/www/slash + backwards-compat con state.json viejo)
-- [x] **Gap militar deployment** cubierto en GEO-CONFLICT: +20 keywords EN/FR/ES/PT + artículo sintético #10 bloquea regresión
-- [x] Fix logging: COBALT_TEST_MODE=1 ya NO contamina scorer.log de producción (solo consola en modo test)
-- [x] Observación del cron may–oct: ~90% falsos positivos, causas diagnosticadas
-- [x] Word boundaries en keywords (`854ceb2`) y en geo/ancla (`8a4131e`)
-- [x] Quitar `beni`/`cfm` de términos geo (`c663283`)
-- [x] Extraer solo `<p>` en `full_text` para eliminar boilerplate (`29500d9`)
-- [x] Medir ruido tras el fix de boilerplate (audit 2026-12-02: 60% FP)
-- [ ] `armed conflict` → `requires_context=True` + test
-- [ ] `kasumbalesa` → frases de evento en vez de topónimo suelto + test
-- [ ] Falso negativo: eventos críticos que alertan solos (spec en `scoring_rules.md` validada → código → test)
-- [ ] Credibilidad de fuentes nuevas vía APIs + investigar ausencia de Reuters del veto RDC
-- [ ] Limpiar fuentes muertas (`tpa_tanzania`, `cfm_mozambique`, `miningmx`)
-- [ ] Decidir `requires_context=True` en el resto de keywords genéricos (con artículos reales)
-- [ ] Una señal por artículo en la agregación + "fuentes independientes" por evento
-- [ ] Rebajar lenguaje "Por qué actuar ahora" en el email
-- [ ] **Dedup robusto cross-run con title similarity** — la URL normalization no cubre "mismo contenido republicado en otro dominio"
-- [ ] Hits/día reales ≥1 en promedio durante 7 días consecutivos **con tasa de FP < 30%**
-- [ ] Decisión sobre activar Gemini en producción (cuando la señal sea limpia)
-
-### Fase 2 — Cobre
-- [ ] `assets/copper/dictionary.py` con ~100 keywords
-- [ ] Fuentes RSS de cobre identificadas (≥ 8)
-- [ ] Sistema corre para cobre sin errores
-- [ ] ≥ 3 alertas de ejemplo generadas en primera semana
-
-### Fase 3 — Analista LLM
-- [ ] Schema JSON definido y documentado
-- [ ] Prompt template con `response_schema`
-- [ ] `framework/analyst.py` implementado
-- [ ] `framework/event_memory.py` implementado
-- [ ] Integrado en main loop
-- [ ] Cada decisión logueada con input completo
-
-### Fase 4 — Paper trading
-- [ ] Cuenta Alpaca creada
-- [ ] `framework/trader.py` implementado
-- [ ] Reglas de sizing en código (max 5% por trade)
-- [ ] Reglas de salida en código (SL -5%, TP +10%, tiempo máx 30d)
-- [ ] Primera operación paper end-to-end
-- [ ] Loop completo corriendo en cron
-
-### Fase 5 — Métricas
-- [ ] Dashboard de operaciones funcional
-- [ ] Latencia signal → orden medida automáticamente
-- [ ] Test de consistencia analista automático (10×/sem)
-- [ ] ≥ 30 operaciones acumuladas para análisis
-
-### Fase 6 — Optimización
-- [ ] Primera iteración de mejora basada en datos reales
-- [ ] (continua, no se cierra)
+La lista duplicada que había aquí se desincronizaba. **Las casillas de cada fase, arriba, son las únicas.**
 
 ---
 
@@ -446,3 +356,7 @@ Ciclo de mejora:
 - **2026-05-20 → 2026-06-02**: Con la observabilidad por hit activa se vio que el cron producía **~93% de falsos positivos** (15 hits, 14 FP en un run; SSC=24.48 sobre puro ruido). Causa 1: `score_article` buscaba keywords como substring → "port strike" dentro de "transport strike" (commit `854ceb2`). Causa 2: el mismo defecto en `detect_geo`/`has_anchor` → "beni" (DRC) dentro de "benin" etiquetaba GEO-01 (commit `8a4131e`).
 - **2026-10-15**: Revisión de 4 meses sin trabajo activo (cron siguió corriendo). **6 emails de alerta** (jul–sep, 4 en NARANJA): de 36 eventos listados solo 3 eran cobalto-relevantes (RDC limita exportaciones de minerales; veto a exportación de cobre en RDC; Glencore $500M en Project Vault, mal etiquetado como `export ban`). **Ninguna alerta estaba justificada por señal real.** `score_history` (90 runs sep–oct): 40% con 0 hits, 18 runs en AMARILLO/NARANJA. Hits de la semana 8–15 oct: 28 de 32 FP. **Causa nueva confirmada en la VM**: `full_text` extraía la página entera; africanews incluye en todas sus páginas una lista de vídeos relacionados ("NEWS 01:12 DRC Ebola outbreak passes 9,000 cases"), así que Ceuta, Bruselas, Somalia o Libia heredaban GEO-01 (peso 1.80) y keywords ajenos (`flash flood` del vídeo de Nepal). Fix: extraer solo `<p>` (commit `29500d9`); la etiqueta `<article>` de africanews está vacía, así que no servía. También se quitaron `beni` y `cfm` de los términos geo (commit `c663283`). **Causa pendiente**: keywords genéricos con `requires_context=False` disparando en artículos reales pero no cobalto (golpes en el Sahel, guerra en Tigray). **Problemas de agregación detectados**: un artículo con 2 keywords cuenta como 2 señales; "fuentes independientes" se cuenta por categoría, no por evento (6 artículos no relacionados = "confirmación cruzada"). **Lección**: el criterio de éxito "≥1 hit/día" se cumplía con ruido → añadido "tasa de FP < 30%". El email sugiere ventanas de entrada con tickers concretos: no apto para decisiones hasta bajar el ruido. 65 tests sintéticos verdes.
 - **2026-12-02**: Audit de 24 runs (25 nov → 2 dic, VM en `1ab4bbe`), 15 hits. **9 FP (60%, era ~90%)**: el fix de boilerplate funcionó. FP por keyword: `armed conflict` 4 (Liberia/ONU, zimbabuense en el ejército ruso, seguridad marítima en Mozambique, Sudán del Sur); `kasumbalesa` 3 (LOG-ROAD, 8.1; noticias de un interconector eléctrico Zambia-RDC — un topónimo usado como keyword de evento); `coup d'etat`/`military takeover` sin geo 2 (3.2–3.4, inofensivos). 1 dudoso: matanzas del ADF en el este de la RDC (`armed conflict`, 15.1). **5 señales reales, todas el mismo evento**: la RDC suspende/reimpone el veto a la exportación de cobalto (naturalnews, biztoc, northern_miner "Cobalt price jumps 33% ahead of Congo export ban", slashdot; `export ban`, GEO-01, 14.5–17.6). **Falso negativo grave**: ese evento nunca alertó (máx. SSC 19.69, SMC 22.59). Causa estructural en `aggregate_scores`: agrupa por (categoría, geo) y toma el mejor hit del cluster, así que un evento único vale como mucho su mejor hit. Techo de `export ban` en GEO-01: 5.0 × 1.80 × 2.3 × 1.0 = 20.7 → SSC 20.7 / SMC 24.8; con el bonus ×1.30 de 3 fuentes cred ≥0.80, SSC 26.9 / SMC 32.3. Un evento solo no alcanza nunca SSC≥31 ni SMC≥41; solo la regla combinada con bonus, y el bonus casi nunca se da porque cada run solo puntúa artículos nuevos. naturalnews/biztoc/slashdot no están en `SOURCE_CREDIBILITY` (0.70 por defecto, 0 para el bonus). **Lección**: el sistema alerta cuando coinciden muchas categorías (que es el ruido) y no cuando hay un único evento real; medir solo FP escondía el problema contrario. Sin explicar: no hubo hits de Reuters/Bloomberg del veto aunque la query 1 de NewsAPI debería traerlos. Salud de fuentes: NewsAPI y GNews OK; muertas `tpa_tanzania` y `cfm_mozambique` (~170 fallos seguidos) y `miningmx` (XML corrupto, 49 fallos). Plan acordado: (1) `armed conflict` con contexto + `kasumbalesa` como frases de evento; (2) "eventos críticos" que alertan solos, especificado primero en `scoring_rules.md` (habría alertado el 25 nov a las 08:02); (3) credibilidad de fuentes nuevas, Reuters ausente, fuentes muertas, una señal por artículo, fuentes independientes por evento; (4) Gemini y Fase 2.
+- **2026-12-30**: Reconstrucción completa (v2) en vez de seguir parcheando. **Causa común de los fallos**: el sistema no recordaba nada entre ejecuciones y no había forma de medir si acertaba. Con titulares reales, la v1 detectaba 8 de 123 sobre el veto de la RDC: el diccionario pedía la frase "export ban" y la prensa escribe "halts", "suspends", "bans exports". Decisiones: SQLite; eventos persistentes; señales con dirección (levantar un veto no es una alarma); exposición por tipo de evento y zona; alerta por evento y no por suma de categorías.
+  - **Lección 1, sobreajuste**: tres rondas de medida. Recall de cobalto en titulares ya usados: 98%; en nuevos: 56%, y tras ampliar vocabulario, 59% en otros nuevos. Las reglas tienen techo. Lo que salva al sistema es que un hecho importante genera muchos titulares: por evento, 10 de 12 a la primera.
+  - **Lección 2, techos ocultos**: Cobre Panamá (~1,5% del cobre mundial) no podía alertar jamás por cómo estaban puestos los pesos. Igual que el veto en la v1. Desde ahora hay un test que comprueba que cada hecho mayor puede alertar con una sola agencia.
+  - **Lección 3, mercado**: no hay indicio de ventaja. Los valores de EE. UU. no reaccionan al veto de forma distinguible del azar; el refinador chino Huayou sí salta, pero el primer día y no es operable en Alpaca. El sistema vale como alerta; como estrategia está por demostrar.

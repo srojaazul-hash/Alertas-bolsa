@@ -1,0 +1,8 @@
+# Dependencias del sistema (VM de 1 GB: nada de pandas, numpy ni navegadores)
+feedparser
+requests
+beautifulsoup4
+lxml
+python-dateutil
+# Opcional, solo si LLM_MODE=shadow|on:
+# google-genai
